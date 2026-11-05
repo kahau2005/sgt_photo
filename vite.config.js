@@ -30,7 +30,7 @@ export default defineConfig({
     host: true, /* cố định IPv4: trình duyệt và công cụ kiểm thử dùng chung một địa chỉ */
     port: 5173,
     strictPort: true,
-    allowedHosts: ['.trycloudflare.com', '.ngrok-free.app'], /* cho phép mở qua Cloudflare Tunnel: cloudflared tunnel --url http://127.0.0.1:5173 */
+    allowedHosts: ['.trycloudflare.com', '.ngrok-free.app', '.pmhau.io.vn'], /* cho phép mở qua Cloudflare Tunnel: cloudflared tunnel --url http://127.0.0.1:5173 */
     fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', SERVER_DIR + '/**', LEGACY_DIR + '/**', PHOTO_DIR + '/**'] }, /* không cho đọc dữ liệu / ảnh / mã cũ qua dev server */
     /* không theo dõi ảnh / dữ liệu: đỡ tốn tài nguyên, và trên Windows thư mục đang bị theo dõi thì không đổi tên / xoá được */
     watch: { ignored: [PHOTO_DIR + '/**', SERVER_DIR + '/data/**', SERVER_DIR + '/media/**', LEGACY_DIR + '/**'] },
