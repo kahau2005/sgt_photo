@@ -115,40 +115,6 @@ function Curtain() {
   );
 }
 
-/** Con trỏ chấm mềm: đi theo chuột (trễ mượt), phồng to khi rê lên phần tử bấm được, nhún khi bấm */
-function SoftCursor() {
-  const ref = useRef(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!fine || reduce || lite || !el) return undefined;
-    let rx = -100, ry = -100, tx = -100, ty = -100, on = false, raf = 0, lock = false;
-    /* chỉ chạy vòng lặp khi chấm còn đang đuổi theo chuột; đứng yên thì dừng hẳn */
-    const tick = () => {
-      rx += (tx - rx) * 0.2; ry += (ty - ry) * 0.2;
-      el.style.transform = `translate3d(${rx.toFixed(1)}px,${ry.toFixed(1)}px,0)`;
-      raf = Math.abs(tx - rx) + Math.abs(ty - ry) > 0.3 ? requestAnimationFrame(tick) : 0;
-    };
-    const move = e => {
-      tx = e.clientX; ty = e.clientY;
-      if (!on) { on = true; rx = tx; ry = ty; el.classList.add('on'); }
-      const l = !!(e.target.closest && e.target.closest(TAP));
-      if (l !== lock) { lock = l; el.classList.toggle('lock', l); }
-      if (!raf) raf = requestAnimationFrame(tick);
-    };
-    const down = () => el.classList.add('press'), up = () => el.classList.remove('press');
-    const leave = () => { el.classList.remove('on'); on = false; };
-    window.addEventListener('pointermove', move, { passive: true });
-    window.addEventListener('pointerdown', down);
-    window.addEventListener('pointerup', up);
-    document.addEventListener('mouseleave', leave);
-    return () => {
-      window.removeEventListener('pointermove', move); window.removeEventListener('pointerdown', down); window.removeEventListener('pointerup', up);
-      document.removeEventListener('mouseleave', leave); cancelAnimationFrame(raf);
-    };
-  }, []);
-  return <div className="cursor" ref={ref} aria-hidden="true"><b /></div>;
-}
-
 /** Gợn tròn nhỏ khi bấm vào nút / thẻ */
 function useTapRipple() {
   useEffect(() => {
@@ -200,10 +166,5 @@ export default function Effects() {
   useScrollState();
   usePauseOffscreen();
   useTapRipple();
-  return (
-    <>
-      <Curtain />
-      <SoftCursor />
-    </>
-  );
+  return <Curtain />;
 }

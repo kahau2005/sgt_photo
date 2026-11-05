@@ -370,14 +370,6 @@ a.ev-card:hover .go{transform:translateX(6px)}
 .fx-ripple{position:fixed;z-index:1003;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;border:2px solid rgba(184,30,32,.5);pointer-events:none;animation:rip .6s var(--soft) forwards}
 @keyframes rip{from{transform:scale(.4);opacity:.95}to{transform:scale(3.4);opacity:0}}
 
-/* ---------- Con trỏ chấm mềm ---------- */
-.cursor{position:fixed;left:0;top:0;z-index:999;width:0;height:0;pointer-events:none;opacity:0;transition:opacity .3s}
-.cursor.on{opacity:1}
-.cursor b{position:absolute;left:-13px;top:-13px;width:26px;height:26px;border-radius:50%;border:2px solid rgba(184,30,32,.5);background:rgba(184,30,32,.06);box-shadow:0 0 0 1px rgba(255,255,255,.45);transition:transform .4s var(--spring),background .3s,border-color .3s}
-.cursor.lock b{transform:scale(1.7);background:rgba(184,30,32,.1);border-color:rgba(184,30,32,.3)}
-.cursor.press b{transform:scale(.72)}
-.cursor.lock.press b{transform:scale(1.35)}
-
 /* ---------- Màn đỏ: intro + chuyển trang (mở ra kiểu ống kính) ---------- */
 @property --hole{syntax:'<length>';inherits:false;initial-value:0px}
 .curtain{position:fixed;inset:0;z-index:1000;pointer-events:none}
