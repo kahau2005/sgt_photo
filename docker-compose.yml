@@ -1,0 +1,16 @@
+services:
+  sgt_photo:
+    build: .
+    container_name: sgt_photo
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    env_file:
+      - .env
+    volumes:
+      - ./server/data:/app/server/data
+      - ./server/media:/app/server/media
+      - ./photo:/app/photo
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
