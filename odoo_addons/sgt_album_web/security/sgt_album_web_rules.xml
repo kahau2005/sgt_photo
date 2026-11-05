@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Users may only edit the photos / videos they uploaded (Uploaded By); Administrators may edit / delete all of them.
+     (Group rules add up: Administrator implies User, so the "all records" rule applies) -->
+<odoo>
+    <record id="rule_sgt_album_media_user_own" model="ir.rule">
+        <field name="name">Photo Album: users edit their own photos / videos</field>
+        <field name="model_id" ref="model_sgt_album_media"/>
+        <field name="groups" eval="[Command.link(ref('group_sgt_album_web_user'))]"/>
+        <field name="domain_force">[('uploaded_by', '=', user.id)]</field>
+        <field name="perm_read" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_write" eval="True"/>
+        <field name="perm_unlink" eval="True"/>
+    </record>
+
+    <record id="rule_sgt_album_media_admin_all" model="ir.rule">
+        <field name="name">Photo Album: administrators edit / delete all photos / videos</field>
+        <field name="model_id" ref="model_sgt_album_media"/>
+        <field name="groups" eval="[Command.link(ref('group_sgt_album_web_admin'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+</odoo>

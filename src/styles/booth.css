@@ -1,0 +1,335 @@
+/* ---------- Photo booth: phần giới thiệu trên trang chủ (khung phim minh hoạ) ---------- */
+.ptz-sec{background:transparent;border-top:1px solid rgba(0,0,0,.06);overflow:hidden}
+.ptz{display:grid;grid-template-columns:minmax(260px,430px) 1fr;gap:clamp(28px,6vw,80px);align-items:center}
+.ptz .copy h2{margin:10px 0 0;font-size:clamp(30px,4.6vw,50px);line-height:1.12;font-weight:800;letter-spacing:-.02em;color:var(--ink)}
+.ptz .copy .sec-sub{max-width:520px;margin-top:14px;font-size:17px}
+.ptz-priv{display:inline-flex;align-items:center;gap:8px;margin:14px 0 0;padding:7px 14px 7px 12px;border-radius:99px;background:rgba(255,255,255,.85);border:1px solid rgba(0,0,0,.06);color:var(--ink-2);font-size:14px;font-weight:500}
+.ptz-priv .ic{color:var(--red)}
+.ptz .acts{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
+@media(max-width:760px){
+  .ptz{grid-template-columns:1fr;justify-items:center;text-align:center}
+  .ptz .copy .sec-sub{margin-left:auto;margin-right:auto}
+  .ptz .acts{justify-content:center}
+  .ptz .eyebrow::before{display:none}
+}
+
+/* chồng 3 tấm ảnh mẫu: tấm trước (pos 0), tấm sau bên phải (1), tấm sau bên trái (2); đổi chỗ bằng transform + spring */
+.ptz-side{display:flex;flex-direction:column;align-items:center;gap:22px;width:100%}
+.ptz-deck{position:relative;width:min(100%,270px);aspect-ratio:3/4;margin:8px auto 0}
+.ptz-card{position:absolute;inset:0;display:block;width:100%;height:100%;border-radius:10px;background:var(--slate-deep);cursor:pointer;
+  box-shadow:0 26px 50px rgba(29,35,43,.28),0 6px 14px rgba(29,35,43,.14);transform-origin:50% 85%;
+  transition:transform .8s var(--spring,cubic-bezier(.2,1.3,.4,1)),filter .5s,box-shadow .5s}
+.ptz-card[data-pos="0"]{z-index:3;transform:rotate(-2deg);cursor:default}
+.ptz-card[data-pos="1"]{z-index:2;transform:translateX(22%) rotate(9deg) scale(.9);filter:brightness(.82) saturate(.9)}
+.ptz-card[data-pos="2"]{z-index:1;transform:translateX(-22%) rotate(-11deg) scale(.86);filter:brightness(.7) saturate(.85)}
+.ptz-deck:hover .ptz-card[data-pos="0"]{transform:rotate(0deg) scale(1.03);box-shadow:0 34px 60px rgba(29,35,43,.32),0 8px 18px rgba(29,35,43,.16)}
+.ptz-deck:hover .ptz-card[data-pos="1"]{transform:translateX(32%) rotate(12deg) scale(.9);filter:brightness(.92)}
+.ptz-deck:hover .ptz-card[data-pos="2"]{transform:translateX(-32%) rotate(-14deg) scale(.86);filter:brightness(.85)}
+.ptz-names{display:inline-flex;gap:4px;padding:4px;border-radius:99px;background:var(--soft)}
+.ptz-names button{height:32px;padding:0 14px;border:0;border-radius:99px;background:transparent;color:var(--ink-2);font:600 13px var(--font);cursor:pointer;transition:background .25s,color .25s,box-shadow .25s}
+.ptz-names button:hover{color:var(--ink)}
+.ptz-names button.on{background:#fff;color:var(--red);box-shadow:var(--sh-1)}
+@media(max-width:760px){.ptz-deck{width:min(58vw,240px)}}
+
+/* ---------- Photo booth: toàn màn hình kiểu app camera / TikTok ----------
+   Khung ngắm tràn màn hình (canvas giữ tỉ lệ); mọi nút nằm đè lên trên, có lớp mờ tối ở mép trên / dưới để dễ đọc:
+   trên trái ✕, giữa là nhãn (đang quay thì REC + thời gian); cột biểu tượng dọc bên phải; dưới cùng: bảng công cụ khi mở,
+   tab Ảnh / Video, nút chụp ở giữa, Thư viện bên trái. Lớp nút rộng theo khung ảnh (tối thiểu 600px): khung ngang thì ✕ và cột công cụ
+   ra sát hai mép khung, phần đáy (bảng công cụ, nút chụp) vẫn gọn trong 600px ở giữa. */
+html.no-scroll{overflow:hidden}
+#booth{position:fixed;inset:0;z-index:150;display:none;overflow:hidden;background:#07090c;color:#fff;font-family:var(--font)}
+#booth.on{display:block;animation:bxIn .4s cubic-bezier(.2,.9,.3,1)}
+@keyframes bxIn{from{opacity:0;transform:scale(1.03)}}
+#booth,#booth *{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+#booth input,#booth select{-webkit-user-select:text;user-select:text}
+#booth .ic{display:block}
+#booth :focus-visible{outline:2px solid #fff;outline-offset:2px}
+#booth button:disabled{opacity:.35;cursor:not-allowed}
+#booth [hidden]{display:none!important}
+
+/* khung ngắm */
+#booth .bx-stage{position:absolute;inset:0;overflow:hidden;background:radial-gradient(80% 60% at 50% 40%,#1a2129,#07090c)}
+#booth #bxView{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:50% 42%;touch-action:none;cursor:grab}
+#booth #bxView.grab{cursor:grabbing}
+#booth #bxVid{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+#booth .bx-stage::before,#booth .bx-stage::after{content:"";position:absolute;left:0;right:0;z-index:1;pointer-events:none}
+#booth .bx-stage::before{top:0;height:150px;background:linear-gradient(rgba(0,0,0,.55),transparent)}
+#booth .bx-stage::after{bottom:0;height:280px;background:linear-gradient(transparent,rgba(0,0,0,.62))}
+#booth .bx-cd{position:absolute;inset:0;z-index:3;display:none;place-items:center;font:800 clamp(120px,36vw,260px)/1 var(--font);color:#fff;text-shadow:0 8px 40px rgba(0,0,0,.6);pointer-events:none}
+#booth .bx-cd span{animation:bxCd .9s cubic-bezier(.2,1.3,.4,1)}
+@keyframes bxCd{0%{opacity:0;scale:1.6}25%{opacity:1;scale:1}100%{opacity:.85;scale:.92}}
+#booth .bx-msg{position:absolute;left:50%;top:42%;z-index:3;transform:translate(-50%,-50%);max-width:min(86%,420px);display:none;padding:16px 18px;border-radius:14px;background:rgba(10,13,17,.86);text-align:center;font-size:14px;line-height:1.5}
+#booth .bx-hint{position:absolute;left:50%;top:calc(70px + env(safe-area-inset-top,0px));z-index:3;max-width:90%;padding:8px 14px;border-radius:99px;background:rgba(0,0,0,.55);font-size:12.5px;text-align:center;opacity:0;pointer-events:none;transform:translate(-50%,-6px);transition:opacity .25s,transform .25s}
+#booth .bx-hint.on{opacity:1;transform:translate(-50%,0)}
+
+/* lớp nút đè lên khung ngắm (chỉ các nút nhận chạm; chỗ trống vẫn kéo / chụm khung ngắm được) */
+#booth .bx-ui{position:absolute;top:0;bottom:0;left:50%;z-index:2;width:max(min(100%,600px),var(--fw,0px));transform:translateX(-50%);display:flex;flex-direction:column;pointer-events:none;
+  padding:calc(8px + env(safe-area-inset-top,0px)) 10px calc(10px + env(safe-area-inset-bottom,0px))}
+#booth .bx-ui button,#booth .bx-panel{pointer-events:auto}
+#booth .bx-top{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;min-height:46px}
+#booth .bx-x{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:#fff;cursor:pointer;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6));transition:background .2s}
+#booth .bx-x:hover{background:rgba(255,255,255,.14)}
+#booth .bx-pill{justify-self:center;display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:8px 16px;border-radius:99px;background:rgba(0,0,0,.38);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);font:700 13px var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#booth .bx-pill i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--red-light)}
+#booth .bx-pill.rec{font:700 13px var(--mono);letter-spacing:.06em;font-variant-numeric:tabular-nums;background:rgba(229,56,59,.9)}
+#booth .bx-pill.rec i{background:#fff;animation:blink 1.1s steps(2) infinite}
+#booth .bx-pill small{font-weight:500;opacity:.75}
+
+/* cột biểu tượng bên phải */
+#booth .bx-rail{position:absolute;right:4px;top:calc(66px + env(safe-area-inset-top,0px));z-index:4;display:flex;flex-direction:column;align-items:center;gap:12px}
+#booth .bx-rail hr{width:24px;margin:0;border:0;border-top:1px solid rgba(255,255,255,.4)}
+#booth .bx-rb{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;width:62px;padding:2px 0;border:0;background:none;color:#fff;cursor:pointer;transition:transform .2s var(--spring,ease),opacity .2s}
+#booth .bx-rb .ic{filter:drop-shadow(0 1px 2px rgba(0,0,0,.7));transition:color .2s,filter .2s}
+#booth .bx-rb small{font:700 10px/1.15 var(--font);white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.85)}
+#booth .bx-rb.on .ic{color:#ff3b5c;filter:drop-shadow(0 0 6px rgba(255,59,92,.65))}
+#booth .bx-rb.dimmed{opacity:.48}
+#booth .bx-rb .bx-dot{position:absolute;bottom:13px;right:18px;width:6px;height:6px;border-radius:50%;background:#ff3b5c;box-shadow:0 0 8px #ff3b5c;pointer-events:none}
+#booth .bx-rb b{position:absolute;top:-3px;right:8px;min-width:18px;height:15px;padding:0 4px;border-radius:99px;background:var(--red);font:800 9px/15px var(--font);text-align:center}
+#booth .bx-rb.dimmed b{background:rgba(120,120,120,.85)}
+#booth .bx-rb:active{transform:scale(.9)}
+
+/* phần dưới: bảng công cụ, tab chế độ, nút chụp */
+#booth .bx-bottom{margin-top:auto;align-self:center;width:100%;max-width:580px;display:flex;flex-direction:column;align-items:center;gap:12px}
+#booth .bx-bottom:has(.bx-panel:not([hidden])) .bx-mode,
+#booth .bx-bottom:has(.bx-panel:not([hidden])) .bx-row,
+#booth .bx-bottom:has(.bx-panel:not([hidden])) .bx-priv{display:none}
+
+/* TikTok Bottom Sheet Panel: trượt từ đáy màn hình, không che mặt */
+#booth .bx-panel{
+  position:fixed;
+  inset-inline:0;
+  bottom:0;
+  left:50%;
+  transform:translateX(-50%);
+  width:100%;
+  max-width:580px;
+  z-index:50;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:8px;
+  padding:10px 16px calc(14px + env(safe-area-inset-bottom,0px));
+  border-radius:24px 24px 0 0;
+  background:rgba(14,18,24,.92);
+  border-top:1px solid rgba(255,255,255,.16);
+  box-shadow:0 -8px 36px rgba(0,0,0,.6);
+  -webkit-backdrop-filter:blur(24px) saturate(160%);
+  backdrop-filter:blur(24px) saturate(160%);
+  max-height:44vh;
+  overflow-y:auto;
+  overflow-x:hidden;
+  animation:bxSheetUp .28s cubic-bezier(.2,.9,.3,1);
+}
+@keyframes bxSheetUp{from{opacity:0;transform:translate(-50%,30px)}}
+
+/* Thanh header của Bottom Sheet */
+#booth .bx-sheet-bar{width:100%;display:flex;flex-direction:column;align-items:center;gap:6px;margin-bottom:2px}
+#booth .bx-sheet-handle{width:36px;height:4px;border-radius:99px;background:rgba(255,255,255,.32)}
+#booth .bx-sheet-header{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 4px}
+#booth .bx-sheet-title{font:800 13px/1 var(--font);letter-spacing:.04em;color:#fff;text-transform:uppercase}
+#booth .bx-sheet-close{display:inline-flex;align-items:center;gap:4px;padding:5px 12px;border-radius:99px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.12);color:#fff;font:700 12px/1 var(--font);cursor:pointer;transition:all .2s}
+#booth .bx-sheet-close:hover{background:#fff;color:var(--red)}
+#booth .bx-mode{display:flex;gap:4px;pointer-events:auto}
+#booth .bx-mode button{height:32px;padding:0 18px;border:0;border-radius:99px;background:transparent;color:rgba(255,255,255,.78);font:800 13.5px var(--font);letter-spacing:.06em;text-transform:uppercase;text-shadow:0 1px 3px rgba(0,0,0,.7);cursor:pointer;transition:background .2s,color .2s}
+#booth .bx-mode button.on{background:#fff;color:#111;text-shadow:none}
+#booth .bx-row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;width:100%}
+#booth .bx-gal{justify-self:center;display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:none;color:#fff;cursor:pointer}
+#booth .bx-gal span{display:grid;place-items:center;width:46px;height:46px;border-radius:12px;border:2px solid rgba(255,255,255,.9);background:rgba(255,255,255,.14);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+#booth .bx-gal small{font:700 10px var(--font);text-shadow:0 1px 3px rgba(0,0,0,.85)}
+#booth .bx-fx-btn{justify-self:center;display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:none;color:#fff;cursor:pointer;position:relative}
+#booth .bx-fx-thumb{display:grid;place-items:center;width:46px;height:46px;border-radius:12px;border:2px solid rgba(255,255,255,.9);background:rgba(255,255,255,.14);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:transform .2s var(--spring,ease),border-color .2s,box-shadow .2s;overflow:hidden;position:relative}
+#booth .bx-fx-btn:active .bx-fx-thumb{transform:scale(.9)}
+#booth .bx-fx-btn.active .bx-fx-thumb{border-color:#ff3b5c;box-shadow:0 0 12px rgba(255,59,92,.55);background:rgba(255,59,92,.25)}
+#booth .bx-fx-btn small{font:700 10px var(--font);text-shadow:0 1px 3px rgba(0,0,0,.85)}
+#booth .bx-fx-badge.sgt{display:grid;place-items:center;width:100%;height:100%;background:#b81e20;color:#fff;font:900 12px/1 var(--font);letter-spacing:.04em}
+#booth .bx-fx-badge.beauty{display:grid;place-items:center;width:100%;height:100%;background:linear-gradient(135deg,#ff758c 0%,#ff7eb3 100%);color:#fff}
+#booth .bx-fx-badge.natural{display:grid;place-items:center;width:100%;height:100%;background:linear-gradient(135deg,#fbcfe8 0%,#f472b6 100%);color:#fff}
+#booth .bx-shut{display:grid;place-items:center;width:80px;height:80px;border-radius:50%;border:5px solid #fff;background:rgba(255,255,255,.12);cursor:pointer;transition:transform .12s,border-color .2s;box-shadow:0 4px 18px rgba(0,0,0,.35)}
+#booth .bx-shut i{width:62px;height:62px;border-radius:50%;background:#fff;transition:transform .15s,background .2s,border-radius .2s}
+#booth .bx-shut:active i{transform:scale(.86)}
+#booth .bx-shut.vid i{background:#e5383b}
+#booth .bx-shut.recording{border-color:#e5383b}
+#booth .bx-shut.recording i{border-radius:10px;transform:scale(.5);background:#e5383b}
+#booth .bx-shut.counting{animation:bxPulse 1s ease-in-out infinite}
+@keyframes bxPulse{50%{border-color:rgba(255,255,255,.35)}}
+#booth .bx-priv{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:rgba(255,255,255,.62);text-align:center;text-shadow:0 1px 2px rgba(0,0,0,.8)}
+
+/* nội dung các bảng: khung, làm đẹp, thu phóng */
+#booth .bx-frames{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+#booth .bx-frames button,#booth .bx-reset{flex:none;padding:8px 14px;border:1.5px solid rgba(255,255,255,.3);border-radius:99px;background:transparent;color:#fff;font:700 12.5px var(--font);cursor:pointer;transition:background .2s,border-color .2s,color .2s}
+#booth .bx-frames button:hover,#booth .bx-reset:hover{background:rgba(255,255,255,.12)}
+#booth .bx-frames button.on,#booth .bx-reset.on{background:var(--red);border-color:var(--red)}
+#booth .bx-zoom{display:flex;align-items:center;gap:8px;width:100%}
+#booth .bx-zoom button:not(.bx-reset){flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:1.5px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:#fff;font-size:20px;line-height:1;cursor:pointer}
+#booth .bx-zoom .bx-reset{padding:7px 10px;font-size:11.5px}
+#booth input[type=range]{flex:1;min-width:0;height:28px;accent-color:var(--red-light);cursor:pointer}
+#booth .bx-beauty{width:100%;display:flex;flex-direction:column;align-items:center;gap:6px}
+/* hàng tab tràn thì cuộn ngang; margin auto ở hai đầu để vẫn căn giữa khi đủ chỗ mà không cắt mất tab đầu */
+#booth .bx-bt{display:flex;justify-content:flex-start;gap:6px;width:100%;overflow-x:auto;padding:2px 2px 4px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+#booth .bx-bt::-webkit-scrollbar{display:none}
+#booth .bx-bt button:first-child{margin-left:auto}
+#booth .bx-bt button:last-child{margin-right:auto}
+#booth .bx-bt button{position:relative;flex:none;padding:7px 10px;border:1.5px solid rgba(255,255,255,.25);border-radius:99px;background:rgba(255,255,255,.08);color:#fff;font:700 12px var(--font);cursor:pointer;transition:background .2s,color .2s,border-color .2s}
+#booth .bx-bt button.on{background:#fff;border-color:#fff;color:var(--red)}
+#booth .bx-bt button.has::after{content:"";position:absolute;top:3px;right:5px;width:6px;height:6px;border-radius:50%;background:var(--red-light)}
+#booth .bx-bs{display:flex;align-items:center;gap:10px;width:100%}
+#booth .bx-bs output{flex:none;width:30px;text-align:right;font:700 12px var(--mono)}
+#booth .bx-rs{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;border:1.5px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:#fff;cursor:pointer}
+/* chi tiết mắt: hàng mục con dạng chữ, mục đang chọn gạch chân đỏ */
+#booth .bx-sub{display:flex;gap:16px;width:100%;overflow-x:auto;padding:0 4px 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#booth .bx-sub::-webkit-scrollbar{display:none}
+#booth .bx-sub button:first-child{margin-left:auto}
+#booth .bx-sub button:last-child{margin-right:auto}
+#booth .bx-sub button{position:relative;flex:none;padding:4px 1px 6px;border:0;background:none;color:rgba(255,255,255,.6);font:700 12.5px var(--font);cursor:pointer;transition:color .2s}
+#booth .bx-sub button.on{color:#fff}
+#booth .bx-sub button.on::before{content:"";position:absolute;left:30%;right:30%;bottom:0;height:2.5px;border-radius:2px;background:var(--red-light)}
+#booth .bx-sub button.has::after{content:"";position:absolute;top:2px;right:-6px;width:5px;height:5px;border-radius:50%;background:var(--red-light)}
+/* thẻ mẫu có ảnh xem trước (cuộn ngang); thẻ đang chọn viền trắng */
+#booth .bx-cards{display:flex;gap:8px;width:100%;overflow-x:auto;padding:2px 2px 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#booth .bx-cards::-webkit-scrollbar{display:none}
+#booth .bx-card{flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;width:62px;padding:0;border:0;background:none;color:rgba(255,255,255,.7);cursor:pointer}
+#booth .bx-card img,#booth .bx-none{display:block;width:56px;height:56px;border-radius:12px;border:2px solid transparent;background:#1c232b;transition:border-color .2s,transform .2s}
+#booth .bx-card small{max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 10.5px/1.25 var(--font)}
+#booth .bx-card.on img,#booth .bx-card.on .bx-none{border-color:#fff}
+#booth .bx-card.on small{color:#fff}
+#booth .bx-card:active img,#booth .bx-card:active .bx-none{transform:scale(.93)}
+#booth .bx-none{position:relative;border-color:rgba(255,255,255,.22)}
+#booth .bx-none::after{content:"";position:absolute;left:50%;top:50%;width:24px;height:24px;border:2px solid rgba(255,255,255,.75);border-radius:50%;
+  translate:-50% -50%;background:linear-gradient(45deg,transparent calc(50% - 1px),rgba(255,255,255,.75) calc(50% - 1px),rgba(255,255,255,.75) calc(50% + 1px),transparent calc(50% + 1px))}
+/* tông da: thanh lạnh (xanh) → ấm (cam đào) */
+#booth .bx-temp small{flex:none;font:700 11px var(--font);color:rgba(255,255,255,.75)}
+#booth .bx-temp input[type=range]{-webkit-appearance:none;appearance:none;height:6px;border-radius:99px;background:linear-gradient(90deg,#8ec5ff,#f3e6dc 50%,#ff9d86)}
+#booth .bx-temp input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:#fff;border:3px solid #f1e3d8;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+#booth .bx-temp input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid #f1e3d8;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+#booth .bx-bn{display:none;font-size:11px;color:rgba(255,255,255,.7);text-align:center;line-height:1.4}
+
+/* flash màn hình + chớp sáng khi chụp: phủ cả màn hình */
+#booth .bx-light{position:absolute;inset:0;z-index:8;pointer-events:none;opacity:0;transition:opacity .12s;background:radial-gradient(ellipse at 50% 40%,#fffdf8 0%,#fff6e8 55%,#ffeccf 100%)}
+#booth .bx-light.on{opacity:1}
+#booth .bx-flash{position:absolute;inset:0;z-index:9;background:#fff;opacity:0;pointer-events:none}
+#booth .bx-flash.on{animation:bxFl .5s ease-out}
+@keyframes bxFl{0%{opacity:.95}100%{opacity:0}}
+
+/* kết quả: ảnh / video vừa chụp + các nút */
+#booth .bx-res{position:absolute;inset:0;z-index:5;display:none;flex-direction:column;align-items:center;gap:14px;background:#07090c;
+  padding:calc(14px + env(safe-area-inset-top,0px)) 14px calc(16px + env(safe-area-inset-bottom,0px))}
+#booth .bx-res.on{display:flex}
+#booth .bx-res img,#booth .bx-res video{flex:1;min-height:0;max-width:100%;object-fit:contain;border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+#booth .bx-res img{animation:bxRes .6s cubic-bezier(.2,1.2,.4,1)}
+#booth .bx-res video{background:#000}
+@keyframes bxRes{from{opacity:0;scale:.9;rotate:-2deg}}
+#booth .bx-res .acts{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#booth .btn-light{background:#fff;color:var(--ink)}
+#booth .btn-light:hover{background:#f1f3f5}
+
+/* bảng Chia sẻ vào album (nền sáng như hộp thoại của trang) */
+#booth .bx-modal{position:absolute;inset:0;z-index:20;display:grid;place-items:center;overflow:auto;
+  padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));
+  background:rgba(10,13,17,.66);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);animation:bxFade .25s ease-out}
+@keyframes bxFade{from{opacity:0}}
+#booth .bx-sheet{position:relative;width:min(440px,100%);max-height:calc(100dvh - 32px);overflow:auto;
+  padding:20px 22px 22px;border-radius:16px;background:#fff;color:var(--ink);font-family:var(--font);box-shadow:0 24px 70px rgba(0,0,0,.5);animation:bxSheet .45s var(--spring,cubic-bezier(.2,1.2,.4,1))}
+@keyframes bxSheet{from{opacity:0;transform:translateY(24px) scale(.97)}}
+#booth .bx-sheet-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+#booth .bx-sheet-hd h3{display:inline-flex;align-items:center;gap:8px;margin:0;font-size:17px;font-weight:800}
+#booth .bx-sheet-hd h3 .ic{color:var(--red)}
+#booth .bx-sheet-sub{margin:0 0 14px;color:var(--ink-2);font-size:14px;line-height:1.5}
+#booth .bx-sheet-sub.sm{margin:0;font-size:12.5px;color:var(--ink-3)}
+#booth .bx-sheet-who{display:flex;align-items:center;gap:6px;margin:0;font-size:14px;color:var(--ink-2)}
+#booth .bx-sheet-who .ic{color:var(--red)}
+#booth .bx-sheet .icon-btn{color:var(--ink-2)}
+
+/* màn hình thấp / điện thoại cầm ngang: thu nhỏ nút, bỏ nhãn cột phải và dòng ghi chú */
+@media(max-height:560px){
+  #booth .bx-rail{gap:8px;top:calc(54px + env(safe-area-inset-top,0px))}
+  #booth .bx-rb small{display:none}
+  #booth .bx-rb .ic{width:22px;height:22px}
+  #booth .bx-bottom{gap:6px}
+  #booth .bx-shut{width:62px;height:62px;border-width:4px}
+  #booth .bx-shut i{width:48px;height:48px}
+  #booth .bx-gal span,#booth .bx-fx-btn .bx-fx-thumb{width:38px;height:38px}
+  #booth .bx-priv,#booth .bx-gal small,#booth .bx-fx-btn small{display:none}
+  #booth .bx-panel{max-height:46vh;overflow:auto}
+}
+@media(prefers-reduced-motion:reduce){
+  #booth.on,#booth .bx-res img,#booth .bx-cd span,#booth .bx-panel{animation:none}
+  .ptz-card{transition:none}
+}
+
+/* làm đẹp: chọn nhóm (Da & dáng mặt / Trang điểm); bộ lọc màu: ô màu tròn + tên, cuộn ngang */
+#booth .bx-seg{display:inline-flex;gap:4px;padding:3px;border-radius:99px;background:rgba(255,255,255,.1)}
+#booth .bx-seg button{height:28px;padding:0 14px;border:0;border-radius:99px;background:transparent;color:rgba(255,255,255,.8);font:700 12px var(--font);cursor:pointer}
+#booth .bx-seg button.on{background:#fff;color:#111}
+#booth .bx-filters{width:100%;display:flex;flex-direction:column;align-items:center;gap:8px}
+#booth .bx-flt{display:flex;gap:10px;width:100%;overflow-x:auto;padding:2px 2px 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#booth .bx-flt::-webkit-scrollbar{display:none}
+#booth .bx-flt button:first-child{margin-left:auto}
+#booth .bx-flt button:last-child{margin-right:auto}
+#booth .bx-flt button{flex:none;display:flex;flex-direction:column;align-items:center;gap:5px;width:62px;padding:0;border:0;background:none;color:rgba(255,255,255,.85);font:700 10.5px/1.2 var(--font);cursor:pointer}
+#booth .bx-flt i{display:block;width:46px;height:46px;border-radius:50%;border:2px solid rgba(255,255,255,.35);box-shadow:inset 0 0 0 2px rgba(0,0,0,.25);transition:transform .2s var(--spring,ease),border-color .2s}
+#booth .bx-flt button.on{color:#fff}
+#booth .bx-flt button.on i{border-color:#fff;box-shadow:0 0 0 2px var(--red-light);transform:scale(1.06)}
+
+/* thanh tiêu đề & nút tắt nhanh trong bảng bộ lọc */
+#booth .bx-flt-head{display:flex;align-items:center;justify-content:space-between;width:100%;padding:0 6px 4px}
+#booth .bx-flt-status{font:700 11.5px var(--font);color:rgba(255,255,255,.75);letter-spacing:.02em}
+#booth .bx-flt-clear-btn{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:99px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.1);color:#fff;font:700 10.5px var(--font);cursor:pointer;transition:all .2s}
+#booth .bx-flt-clear-btn:hover{background:rgba(255,59,92,.25);border-color:#ff3b5c;color:#fff}
+
+/* thanh bật/tắt chính và đặt lại trong bảng làm đẹp (Master Toggle kiểu TikTok) */
+#booth .bx-beauty-top{display:flex;align-items:center;justify-content:space-between;width:100%;gap:10px;padding:0 4px 4px}
+#booth .bx-beauty-actions{display:inline-flex;align-items:center;gap:8px}
+#booth .bx-reset-all-btn{display:inline-flex;align-items:center;gap:5px;padding:5px 12px;border-radius:99px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);color:rgba(255,255,255,.78);font:700 11.5px/1 var(--font);cursor:pointer;transition:all .2s ease}
+#booth .bx-reset-all-btn:hover{background:rgba(255,255,255,.16);color:#fff;border-color:rgba(255,255,255,.45)}
+#booth .bx-reset-all-btn:active{transform:scale(.95)}
+#booth .bx-master-toggle{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:99px;border:1.5px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:rgba(255,255,255,.75);font:800 11.5px/1 var(--font);cursor:pointer;transition:all .2s cubic-bezier(.2,.8,.2,1)}
+#booth .bx-master-toggle:hover{background:rgba(255,255,255,.15);color:#fff}
+#booth .bx-master-toggle.on{border-color:#ff3b5c;background:rgba(255,59,92,.25);color:#fff;box-shadow:0 0 10px rgba(255,59,92,.45)}
+
+/* bảng hiệu ứng AR & Filter dạng hàng bong bóng icon tròn chuẩn TikTok */
+#booth .bx-effects{width:100%;display:flex;flex-direction:column;align-items:center}
+#booth .bx-fx-row{display:flex;align-items:center;justify-content:center;gap:16px;width:100%;padding:10px 8px 16px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+#booth .bx-fx-row::-webkit-scrollbar{display:none}
+#booth .bx-fx-bubble{display:grid;place-items:center;width:52px;height:52px;background:none;border:0;padding:0;cursor:pointer;color:rgba(255,255,255,.8);transition:transform .2s var(--spring,ease),color .2s;flex:0 0 52px}
+#booth .bx-fx-bubble:hover{color:#fff;transform:translateY(-2px)}
+#booth .bx-fx-circle{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.3);box-shadow:0 2px 8px rgba(0,0,0,.3);transition:all .2s cubic-bezier(.2,.8,.2,1);overflow:hidden;position:relative}
+#booth .bx-fx-bubble:hover .bx-fx-circle{border-color:rgba(255,255,255,.7);transform:scale(1.04)}
+#booth .bx-fx-bubble.on .bx-fx-circle{border-color:#ff3b5c;box-shadow:0 0 0 3px rgba(255,59,92,.4),0 4px 16px rgba(255,59,92,.55);transform:scale(1.1)}
+#booth .bx-fx-bubble.on{color:#fff}
+#booth .bx-fx-circle.none{background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.35);color:rgba(255,255,255,.75)}
+#booth .bx-fx-bubble.on .bx-fx-circle.none{border-color:#ff3b5c;background:rgba(255,59,92,.22);color:#fff;box-shadow:0 0 0 3px rgba(255,59,92,.4),0 4px 16px rgba(255,59,92,.5)}
+#booth .bx-fx-circle.natural{background:linear-gradient(135deg,#fbcfe8 0%,#f472b6 100%);border-color:rgba(244,114,182,.8);color:#fff}
+#booth .bx-fx-circle.sparkle{background:linear-gradient(135deg,#ff758c 0%,#ff7eb3 100%);color:#fff;box-shadow:0 4px 12px rgba(255,117,140,.4)}
+#booth .bx-fx-circle.sgt{background:#b81e20;color:#fff;border-color:rgba(255,223,121,.9);box-shadow:0 4px 12px rgba(184,30,32,.45)}
+#booth .bx-fx-circle.sgt .sgt-mark{font:900 14px/1 var(--font);letter-spacing:.04em}
+#booth .bx-fx-emoji{font-size:24px;line-height:1}
+#booth .bx-fx-circle.create{border-style:dashed;border-color:rgba(255,255,255,.4);background:rgba(255,255,255,.05);color:rgba(255,255,255,.8)}
+#booth .bx-fx-bubble:hover .bx-fx-circle.create{border-color:#ff3b5c;color:#fff;background:rgba(255,59,92,.15)}
+#booth .bx-fx-badge.custom{display:grid;place-items:center;width:100%;height:100%;background:linear-gradient(135deg,#7928ca 0%,#ff0080 100%);font-size:18px}
+
+/* Khung lấy nét Tap to Focus + Thanh bù sáng mặt trời ☀️ */
+.bx-focus-reticle{position:fixed;width:0;height:0;pointer-events:none;z-index:60;animation:bxFocusIn .26s cubic-bezier(.18,.89,.32,1.25) forwards}
+@keyframes bxFocusIn{0%{transform:scale(1.35);opacity:0}100%{transform:scale(1);opacity:1}}
+.bx-focus-box{position:absolute;left:-32px;top:-32px;width:64px;height:64px;border:1.5px solid #ffd60a;box-shadow:0 0 12px rgba(255,214,10,.5),inset 0 0 8px rgba(255,214,10,.25);animation:bxFocusPulse .4s ease-out 1}
+@keyframes bxFocusPulse{0%{box-shadow:0 0 22px rgba(255,214,10,.85)}100%{box-shadow:0 0 12px rgba(255,214,10,.5)}}
+.bx-focus-box span{position:absolute;width:7px;height:7px;border-color:#ffd60a;border-style:solid}
+.bx-focus-box span.tl{top:-2px;left:-2px;border-width:2.5px 0 0 2.5px}
+.bx-focus-box span.tr{top:-2px;right:-2px;border-width:2.5px 2.5px 0 0}
+.bx-focus-box span.bl{bottom:-2px;left:-2px;border-width:0 0 2.5px 2.5px}
+.bx-focus-box span.br{bottom:-2px;right:-2px;border-width:0 2.5px 2.5px 0}
+.bx-sun-bar{position:absolute;left:42px;top:-45px;width:24px;height:90px;display:flex;align-items:center;justify-content:center}
+.bx-sun-track{position:absolute;width:2px;height:72px;background:rgba(255,214,10,.45);border-radius:99px}
+.bx-sun-icon{position:absolute;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;color:#ffd60a;background:rgba(0,0,0,.65);box-shadow:0 0 8px rgba(255,214,10,.7);transition:transform .08s ease-out}
+
+/* đang đếm ngược / đang quay: ẩn cột công cụ, tab chế độ, thư viện, ô hiệu ứng, bảng công cụ, nhãn (như TikTok) cho khung ngắm thoáng; còn nút chụp / dừng và REC */
+#booth .bx-rail,#booth .bx-mode,#booth .bx-gal,#booth .bx-fx-btn,#booth .bx-panel,#booth .bx-priv,#booth .bx-pill{transition:opacity .25s,visibility 0s}
+#booth.busy .bx-rail,#booth.busy .bx-mode,#booth.busy .bx-gal,#booth.busy .bx-fx-btn,#booth.busy .bx-panel,#booth.busy .bx-priv,#booth.busy .bx-pill:not(.rec){opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s .25s}
+
+/* tối ưu hiệu năng GPU trên thiết bị cảm ứng (điện thoại / máy tính bảng): tắt backdrop-filter thời gian thực đè lên canvas 60fps */
+@media(pointer:coarse){
+  #booth .bx-pill{background:rgba(10,13,18,.78);-webkit-backdrop-filter:none;backdrop-filter:none}
+  #booth .bx-panel{background:rgba(14,18,24,.96);-webkit-backdrop-filter:none;backdrop-filter:none}
+  #booth .bx-gal span,#booth .bx-fx-thumb{background:rgba(18,23,30,.72);-webkit-backdrop-filter:none;backdrop-filter:none}
+  #booth .bx-modal{background:rgba(10,13,17,.82);-webkit-backdrop-filter:none;backdrop-filter:none}
+}

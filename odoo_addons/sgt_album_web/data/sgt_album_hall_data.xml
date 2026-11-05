@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Initial SECC halls (created on first install only; edit / add them in Photo Album > Configuration > Halls) -->
+<odoo noupdate="1">
+    <record id="hall_a1" model="sgt.album.hall"><field name="name">Hall A1</field><field name="sequence">1</field></record>
+    <record id="hall_a2" model="sgt.album.hall"><field name="name">Hall A2</field><field name="sequence">2</field></record>
+    <record id="hall_a3" model="sgt.album.hall"><field name="name">Hall A3</field><field name="sequence">3</field></record>
+    <record id="hall_a4" model="sgt.album.hall"><field name="name">Hall A4</field><field name="sequence">4</field></record>
+    <record id="hall_b1" model="sgt.album.hall"><field name="name">Hall B1</field><field name="sequence">5</field></record>
+    <record id="hall_b2" model="sgt.album.hall"><field name="name">Hall B2</field><field name="sequence">6</field></record>
+    <record id="hall_b3" model="sgt.album.hall"><field name="name">Hall B3</field><field name="sequence">7</field></record>
+    <record id="hall_hoi_truong" model="sgt.album.hall"><field name="name">Conference Hall</field><field name="sequence">8</field></record>
+    <record id="hall_ngoai_troi" model="sgt.album.hall"><field name="name">Outdoor Area</field><field name="sequence">9</field></record>
+</odoo>

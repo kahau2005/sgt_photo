@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="sgt_album_media_view_kanban" model="ir.ui.view">
+        <field name="name">sgt.album.media.kanban</field>
+        <field name="model">sgt.album.media</field>
+        <field name="arch" type="xml">
+            <!-- js_class adds the "Upload Photos / Videos" button (chunked upload, static/src/media_kanban) inside an album -->
+            <kanban js_class="sgt_album_media_kanban" create="0" class="o_sgt_album_kanban">
+                <field name="id"/>
+                <field name="media_type"/>
+                <templates>
+                    <t t-name="card" class="p-0 overflow-hidden">
+                        <div t-if="record.media_type.raw_value == 'photo'" class="o_sgt_thumb">
+                            <field name="image_800" widget="image" class="d-block h-100" options="{'img_class': 'w-100 h-100 object-fit-cover'}"/>
+                        </div>
+                        <div t-else="" class="o_sgt_thumb o_sgt_video">
+                            <!-- first frame as thumbnail; the browser fetches only the needed byte ranges -->
+                            <video preload="metadata" muted="muted" playsinline="playsinline" class="w-100 h-100 object-fit-cover"
+                                   t-att-src="'/web/content/sgt.album.media/' + record.id.raw_value + '/video_file#t=0.5'"/>
+                            <span class="o_sgt_play"><i class="fa fa-play" title="Video"/></span>
+                        </div>
+                        <div class="px-2 py-1 small text-truncate">
+                            <field name="person" class="fw-bold"/>
+                            <field name="video_filename" class="text-muted" invisible="person or media_type != 'video'"/>
+                            <div class="d-flex align-items-center justify-content-between gap-1 text-muted">
+                                <field name="taken_at" widget="date"/>
+                                <field name="uploaded_by" widget="many2one_avatar_user" options="{'display_avatar_name': False}" invisible="not uploaded_by"/>
+                            </div>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="sgt_album_media_view_list" model="ir.ui.view">
+        <field name="name">sgt.album.media.list</field>
+        <field name="model">sgt.album.media</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="taken_at"/>
+                <field name="event_id"/>
+                <field name="media_type"/>
+                <field name="person"/>
+                <field name="department" optional="show"/>
+                <field name="caption" optional="hide"/>
+                <field name="uploaded_by" widget="many2one_avatar_user" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="sgt_album_media_view_form" model="ir.ui.view">
+        <field name="name">sgt.album.media.form</field>
+        <field name="model">sgt.album.media</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="event_id"/>
+                            <field name="media_type" widget="radio" options="{'horizontal': true}"/>
+                            <field name="person"/>
+                            <field name="department"/>
+                            <field name="caption"/>
+                            <field name="taken_at"/>
+                            <field name="uploaded_by" widget="many2one_avatar_user" readonly="1"/>
+                            <field name="source_file" readonly="1" invisible="not source_file"/>
+                        </group>
+                        <group>
+                            <field name="image" widget="image" options="{'preview_image': 'image_800'}"
+                                   invisible="media_type != 'photo'" required="media_type == 'photo'"/>
+                            <field name="video_file" filename="video_filename"
+                                   invisible="media_type != 'video'" required="media_type == 'video'"/>
+                            <field name="video_filename" invisible="1"/>
+                        </group>
+                    </group>
+                    <group invisible="media_type != 'video' or not id">
+                        <field name="video_preview" nolabel="1" colspan="2"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="sgt_album_media_view_search" model="ir.ui.view">
+        <field name="name">sgt.album.media.search</field>
+        <field name="model">sgt.album.media</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="person"/>
+                <field name="event_id"/>
+                <field name="department"/>
+                <filter name="photo" string="Photos" domain="[('media_type', '=', 'photo')]"/>
+                <filter name="video" string="Videos" domain="[('media_type', '=', 'video')]"/>
+                <separator/>
+                <field name="uploaded_by"/>
+                <filter name="mine" string="My Uploads" domain="[('uploaded_by', '=', uid)]"/>
+                <filter name="group_event" string="Visit" context="{'group_by': 'event_id'}"/>
+                <filter name="group_person" string="Person" context="{'group_by': 'person'}"/>
+                <filter name="group_uploader" string="Uploaded By" context="{'group_by': 'uploaded_by'}"/>
+                <filter name="group_type" string="Type" context="{'group_by': 'media_type'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_sgt_album_media" model="ir.actions.act_window">
+        <field name="name">Photos &amp; Videos</field>
+        <field name="res_model">sgt.album.media</field>
+        <field name="view_mode">kanban,list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No photos or videos yet</p>
+            <p>Use <b>Upload Photos / Videos</b> to add many files at once (large videos are sent in parts, with progress).
+                They also appear in the web album of this visit.</p>
+        </field>
+    </record>
+</odoo>

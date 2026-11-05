@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Photo Album" app in Odoo: manage event visits, photos / videos and halls (the web album's data).
+     Visible to SGT Album Web users (User / Administrator) only; Configuration is for Administrators. -->
+<odoo>
+    <menuitem id="menu_sgt_album_web_root"
+              name="Photo Album"
+              web_icon="sgt_album_web,static/description/icon.png"
+              action="action_sgt_album_event"
+              groups="group_sgt_album_web_user"
+              sequence="45"/>
+
+    <menuitem id="menu_sgt_album_event" name="Event Visits" parent="menu_sgt_album_web_root"
+              action="action_sgt_album_event" sequence="10"/>
+    <menuitem id="menu_sgt_album_media" name="Photos &amp; Videos" parent="menu_sgt_album_web_root"
+              action="action_sgt_album_gallery" sequence="20"/>
+    <menuitem id="menu_sgt_album_config" name="Configuration" parent="menu_sgt_album_web_root"
+              groups="group_sgt_album_web_admin" sequence="90"/>
+    <menuitem id="menu_sgt_album_hall" name="Halls" parent="menu_sgt_album_config"
+              action="action_sgt_album_hall" sequence="10"/>
+
+    <!-- version 19.0.1.1.0 stored the web URL for a menu that opened the web; no longer used -->
+    <delete model="ir.config_parameter" search="[('key', '=', 'sgt_album_web.url')]"/>
+</odoo>

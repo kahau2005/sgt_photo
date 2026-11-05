@@ -1,0 +1,1308 @@
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import Icon from '../ui/Icon.jsx';
+import { faceLoad, faceState, faceDetect } from '../booth/face.js';
+import {
+  drawCustomStickers,
+  drawAnchorWireframe,
+  drawStickerOverlay,
+  hitTestStickers,
+  findNearestAnchor,
+  FACE_ANCHORS,
+} from '../booth/stickerEngine.js';
+import { renderBeauty } from '../booth/beauty/beautyCore.js';
+import {
+  getCustomFilters,
+  saveCustomFilter,
+  deleteCustomFilter,
+  exportFiltersJson,
+  importFiltersJson,
+} from './filterStorage.js';
+
+// Danh mục Sticker chia theo nhóm trực quan
+const STICKER_CATEGORIES = {
+  sgt: {
+    name: 'Saigon Trade',
+    items: [
+      { type: 'badge_sgt', name: 'Huy hiệu SGT', label: 'SGT', anchor: 'cheeks', scale: 1, rotation: 0, opacity: 1 },
+      { type: 'emoji', emoji: '⭐', name: 'Ngôi sao SGT', anchor: 'cheeks', scale: 0.85, rotation: 15, opacity: 0.95 },
+    ],
+  },
+  accessories: {
+    name: 'Phụ kiện',
+    items: [
+      { type: 'emoji', emoji: '👑', name: 'Vương miện', anchor: 'head', scale: 1.4, rotation: 0, opacity: 1, offsetY: -12 },
+      { type: 'emoji', emoji: '🎀', name: 'Nơ hồng', anchor: 'head', scale: 1.25, rotation: -10, opacity: 1 },
+      { type: 'emoji', emoji: '🕶️', name: 'Kính râm', anchor: 'nose', scale: 1.65, rotation: 0, opacity: 1, offsetY: -14 },
+      { type: 'emoji', emoji: '🎩', name: 'Mũ ảo thuật', anchor: 'head', scale: 1.35, rotation: 5, opacity: 1, offsetY: -15 },
+    ],
+  },
+  cute: {
+    name: 'Dễ thương',
+    items: [
+      { type: 'emoji', emoji: '🐱', name: 'Tai mèo', anchor: 'head', scale: 1.6, rotation: 0, opacity: 1, offsetY: -15 },
+      { type: 'emoji', emoji: '💖', name: 'Má tim hồng', anchor: 'cheeks', scale: 0.9, rotation: 12, opacity: 0.92 },
+      { type: 'emoji', emoji: '✨', name: 'Sao lấp lánh', anchor: 'forehead', scale: 0.95, rotation: 0, opacity: 0.9 },
+      { type: 'emoji', emoji: '🌸', name: 'Hoa anh đào', anchor: 'nose', scale: 0.65, rotation: 0, opacity: 0.9 },
+      { type: 'emoji', emoji: '🦋', name: 'Bướm xuân', anchor: 'cheeks', scale: 0.85, rotation: -15, opacity: 0.95 },
+      { type: 'emoji', emoji: '💎', name: 'Kim cương', anchor: 'forehead', scale: 0.85, rotation: 0, opacity: 0.95 },
+    ],
+  },
+};
+
+// Mẫu Filter 1-Chạm thiết kế sẵn (Templates)
+const PRESET_TEMPLATES = [
+  {
+    name: 'Saigon Trade Hero',
+    icon: 'SGT',
+    desc: 'Huy hiệu SGT má + Da sáng hồng + Bù sáng',
+    stickers: [
+      { id: 'stk_sgt_1', type: 'badge_sgt', name: 'Huy hiệu SGT', anchor: 'cheeks', scale: 1, rotation: 0, opacity: 1 },
+    ],
+    beauty: { smooth: 50, bright: 25, rosy: 30, glow: 20, slim: 12, eyes: 10, lip: 20, blush: 30, temp: 0 },
+    look: { lip: 'rose', blush: 'round' },
+    color: { ev: 0.15, flt: 'none', fltA: 0 },
+  },
+  {
+    name: 'K-Beauty Glass Skin',
+    icon: '🌸',
+    desc: 'Da sứ trong veo + Son đào ombre + Má hồng',
+    stickers: [
+      { id: 'stk_spk', type: 'emoji', emoji: '✨', name: 'Lấp lánh', anchor: 'forehead', scale: 0.9, rotation: 0, opacity: 0.85 },
+      { id: 'stk_hrt', type: 'emoji', emoji: '💖', name: 'Tim má', anchor: 'cheeks', scale: 0.8, rotation: 10, opacity: 0.88 },
+    ],
+    beauty: { smooth: 65, bright: 35, rosy: 35, glow: 30, slim: 18, eyes: 16, lip: 28, blush: 38, temp: 10 },
+    look: { lip: 'peach', blush: 'peach' },
+    color: { ev: 0.2, flt: 'trong', fltA: 35 },
+  },
+  {
+    name: 'Mèo Con Đáng Yêu',
+    icon: '🐱',
+    desc: 'Tai mèo xinh + Mũi hoa đào + Thon gọn cằm',
+    stickers: [
+      { id: 'stk_ears', type: 'emoji', emoji: '🐱', name: 'Tai mèo', anchor: 'head', scale: 1.6, rotation: 0, opacity: 1, offsetY: -14 },
+      { id: 'stk_flw', type: 'emoji', emoji: '🌸', name: 'Hoa mũi', anchor: 'nose', scale: 0.6, rotation: 0, opacity: 0.9 },
+    ],
+    beauty: { smooth: 60, bright: 30, rosy: 32, glow: 22, slim: 22, eyes: 18, lip: 25, blush: 35, temp: 5 },
+    look: { lip: 'rose', blush: 'round' },
+    color: { ev: 0.1, flt: 'none', fltA: 0 },
+  },
+  {
+    name: 'Party Queen',
+    icon: '👑',
+    desc: 'Vương miện vàng hoàng gia + Son đỏ velvet',
+    stickers: [
+      { id: 'stk_crn', type: 'emoji', emoji: '👑', name: 'Vương miện', anchor: 'head', scale: 1.45, rotation: 0, opacity: 1, offsetY: -12 },
+      { id: 'stk_star', type: 'emoji', emoji: '⭐', name: 'Ngôi sao', anchor: 'cheeks', scale: 0.8, rotation: 15, opacity: 0.9 },
+    ],
+    beauty: { smooth: 58, bright: 28, rosy: 35, glow: 25, slim: 15, eyes: 15, lip: 35, blush: 32, temp: 0 },
+    look: { lip: 'velvet', blush: 'peach' },
+    color: { ev: 0.15, flt: 'am', fltA: 25 },
+  },
+  {
+    name: 'Cool & Retro',
+    icon: '🕶️',
+    desc: 'Kính râm ngầu + Màu phim cổ điển ấm áp',
+    stickers: [
+      { id: 'stk_gls', type: 'emoji', emoji: '🕶️', name: 'Kính râm', anchor: 'nose', scale: 1.65, rotation: 0, opacity: 1, offsetY: -14 },
+    ],
+    beauty: { smooth: 40, bright: 15, rosy: 20, glow: 15, slim: 10, eyes: 8, lip: 15, blush: 20, temp: 15 },
+    look: { lip: 'nude', blush: 'cold' },
+    color: { ev: 0.1, flt: 'film', fltA: 40 },
+  },
+];
+
+const POPULAR_EMOJIS = ['✨', '⭐', '🌸', '👑', '🐱', '💖', '🎉', '🎀', '🔥', '💎', '🍉', '🦋', '🔴'];
+
+const LIP_COLORS = [
+  { id: 'rose', name: 'Hồng đất', color: '#c2566a' },
+  { id: 'peach', name: 'Đào căng', color: '#f0705f' },
+  { id: 'velvet', name: 'Hồng nhung', color: '#c9405d' },
+  { id: 'coral', name: 'San hô', color: '#ee6a52' },
+  { id: 'cherry', name: 'Đỏ cherry', color: '#b8202f' },
+  { id: 'nude', name: 'Nude Tây', color: '#c98a7e' },
+  { id: 'ombre', name: 'Lòng môi đỏ', color: '#c8253a' },
+];
+
+const BLUSH_STYLES = [
+  { id: 'round', name: 'Hồng tròn tự nhiên' },
+  { id: 'peach', name: 'Má đào xếch cao' },
+  { id: 'under', name: 'Dưới mắt lệ đào' },
+  { id: 'cold', name: 'Say nắng ngang mũi' },
+];
+
+export default function FilterStudio() {
+  // Trạng thái Filter đang thiết kế
+  const [filterId, setFilterId] = useState(() => 'filter_' + Date.now().toString(36));
+  const [filterName, setFilterName] = useState('Bộ Lọc SGT Xinh');
+  const [filterIcon, setFilterIcon] = useState('✨');
+  const [stickers, setStickers] = useState([
+    { id: 'stk_init_1', type: 'badge_sgt', name: 'Huy hiệu SGT', anchor: 'cheeks', scale: 1, rotation: 0, opacity: 1 },
+  ]);
+  const [selectedStkIdx, setSelectedStkIdx] = useState(0);
+
+  // Thông số Làm đẹp
+  const [beauty, setBeauty] = useState({
+    smooth: 55,
+    bright: 25,
+    rosy: 30,
+    glow: 20,
+    slim: 15,
+    eyes: 12,
+    lip: 20,
+    blush: 30,
+    tone: 'cream',
+    temp: 0,
+  });
+
+  // Thông số Trang điểm & Màu sắc
+  const [look, setLook] = useState({ lip: 'rose', blush: 'round' });
+  const [color, setColor] = useState({ ev: 0.1, flt: 'none', fltA: 0 });
+
+  // Giao diện & Chế độ Model
+  const [activeTab, setActiveTab] = useState('stickers'); // 'stickers' | 'presets' | 'skin' | 'makeup' | 'color' | 'myFilters'
+  const [modelKey, setModelKey] = useState('demo-1'); // 'demo-1' | 'demo-2' | 'upload' | 'camera'
+  const [stkCategory, setStkCategory] = useState('sgt');
+  const [showWireframe, setShowWireframe] = useState(true);
+  const [snappedAnchor, setSnappedAnchor] = useState(null);
+  const [faceCount, setFaceCount] = useState(0);
+  const [compareBefore, setCompareBefore] = useState(false);
+  const [toast, setToast] = useState('');
+  const [savedList, setSavedList] = useState(() => getCustomFilters());
+
+  // Refs
+  const canvasRef = useRef(null);
+  const videoRef = useRef(null);
+  const sampleImgRef = useRef(null);
+  const streamRef = useRef(null);
+  const animRef = useRef(null);
+  const facesRef = useRef([]);
+  const dragStateRef = useRef(null); // { mode, stkIdx, startMx, startMy, startDist, startAngle, ... }
+
+  const showToast = msg => {
+    setToast(msg);
+    setTimeout(() => setToast(''), 3000);
+  };
+
+  // Nạp Model (Demo ảnh hoặc Webcam)
+  useEffect(() => {
+    faceLoad();
+
+    if (modelKey === 'camera') {
+      if (sampleImgRef.current) sampleImgRef.current = null;
+      navigator.mediaDevices?.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 1280 } },
+        audio: false,
+      }).then(s => {
+        streamRef.current = s;
+        if (videoRef.current) {
+          videoRef.current.srcObject = s;
+          videoRef.current.play().catch(() => {});
+        }
+      }).catch(err => {
+        console.warn('Không thể mở camera, chuyển sang demo:', err);
+        setModelKey('demo-1');
+      });
+    } else {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach(t => t.stop());
+        streamRef.current = null;
+      }
+      // Nạp ảnh mẫu nội bộ (100% offline)
+      const imgPath = modelKey === 'demo-2' ? '/assets/demo/demo-2.jpg' : '/assets/demo/demo-1.jpg';
+      const img = new Image();
+      img.src = imgPath;
+      img.onload = () => {
+        sampleImgRef.current = img;
+        facesRef.current = []; // Yêu cầu dò lại mặt trên ảnh mới
+      };
+      img.onerror = () => {
+        console.warn('Lỗi nạp ảnh demo:', imgPath);
+      };
+    }
+
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach(t => t.stop());
+        streamRef.current = null;
+      }
+    };
+  }, [modelKey]);
+
+  // Vòng lặp Render 60 FPS
+  useEffect(() => {
+    let active = true;
+
+    const renderLoop = () => {
+      if (!active) return;
+      const cv = canvasRef.current;
+      if (cv) {
+        const c = cv.getContext('2d');
+        const v = videoRef.current;
+        const im = sampleImgRef.current;
+
+        const srcEl = (modelKey === 'camera' && v && v.readyState >= 2) ? v : (im && im.complete ? im : null);
+
+        if (srcEl) {
+          const sw = srcEl.videoWidth || srcEl.naturalWidth || 720;
+          const sh = srcEl.videoHeight || srcEl.naturalHeight || 1280;
+
+          if (cv.width !== sw || cv.height !== sh) {
+            cv.width = sw;
+            cv.height = sh;
+          }
+
+          // 1. Nhận diện khuôn mặt (MediaPipe FaceLandmarker)
+          if (faceState() === 2) {
+            try {
+              const res = faceDetect(srcEl, performance.now());
+              if (res && res.faces && res.faces.length) {
+                facesRef.current = res.faces;
+                setFaceCount(res.faces.length);
+              }
+            } catch (e) {}
+          }
+
+          const faces = facesRef.current;
+          const rRect = { x: 0, y: 0, w: sw, h: sh };
+
+          // 2. Vẽ hình ảnh nguồn (hoặc áp dụng WebGL Beauty nếu không ở chế độ So sánh Before)
+          if (compareBefore || faces.length === 0) {
+            c.drawImage(srcEl, 0, 0, sw, sh);
+          } else {
+            c.drawImage(srcEl, 0, 0, sw, sh);
+            try {
+              renderBeauty({
+                canvas: cv,
+                source: srcEl,
+                faces,
+                B: beauty,
+                look: { ...look, temp: beauty.temp || 0 },
+                opticalEV: color.ev || 0,
+              });
+            } catch (err) {}
+
+            // 3. Vẽ Sticker khuôn mặt
+            drawCustomStickers(c, faces, rRect, stickers, {
+              eyes: (beauty.eyes || 0) / 100,
+              slim: (beauty.slim || 0) / 100,
+            }, modelKey === 'camera');
+
+            // 4. Vẽ khung điểm neo và khung tương tác của sticker đang chọn
+            if (showWireframe) {
+              drawAnchorWireframe(c, faces, rRect, snappedAnchor);
+            }
+
+            if (selectedStkIdx >= 0 && selectedStkIdx < stickers.length && faces[0]) {
+              drawStickerOverlay(c, stickers[selectedStkIdx], faces[0].p, rRect);
+            }
+          }
+        }
+      }
+      animRef.current = requestAnimationFrame(renderLoop);
+    };
+
+    animRef.current = requestAnimationFrame(renderLoop);
+    return () => {
+      active = false;
+      if (animRef.current) cancelAnimationFrame(animRef.current);
+    };
+  }, [modelKey, stickers, beauty, look, color, showWireframe, snappedAnchor, selectedStkIdx, compareBefore]);
+
+  // Đổi toạ độ Pointer sang toạ độ Canvas
+  const getCanvasPoint = useCallback(e => {
+    const cv = canvasRef.current;
+    if (!cv) return { x: 0, y: 0 };
+    const rect = cv.getBoundingClientRect();
+    const clientX = e.clientX ?? (e.touches && e.touches[0]?.clientX) ?? 0;
+    const clientY = e.clientY ?? (e.touches && e.touches[0]?.clientY) ?? 0;
+    const scaleX = cv.width / rect.width;
+    const scaleY = cv.height / rect.height;
+    return {
+      x: (clientX - rect.left) * scaleX,
+      y: (clientY - rect.top) * scaleY,
+    };
+  }, []);
+
+  // Xử lý Chạm / Chuột bấm xuống trên Canvas (Direct Interaction)
+  const handlePointerDown = e => {
+    const pt = getCanvasPoint(e);
+    const faces = facesRef.current;
+    if (!faces || !faces[0]) return;
+
+    const rRect = { x: 0, y: 0, w: canvasRef.current.width, h: canvasRef.current.height };
+    const hit = hitTestStickers(pt.x, pt.y, stickers, faces[0].p, rRect);
+
+    if (hit) {
+      setSelectedStkIdx(hit.index);
+      const stk = stickers[hit.index];
+
+      if (hit.handle === 'delete') {
+        // Bấm nút ✕: Xóa sticker ngay lập tức
+        setStickers(prev => prev.filter((_, i) => i !== hit.index));
+        setSelectedStkIdx(-1);
+        showToast('Đã xóa sticker');
+        return;
+      }
+
+      // Khởi tạo trạng thái kéo
+      dragStateRef.current = {
+        mode: hit.handle, // 'body' | 'rotate' | 'scale'
+        stkIdx: hit.index,
+        startMx: pt.x,
+        startMy: pt.y,
+        centerPt: hit.point,
+        initOffsetX: stk.offsetX || 0,
+        initOffsetY: stk.offsetY || 0,
+        initScale: stk.scale || 1,
+        initRot: stk.rotation || 0,
+        startDist: Math.hypot(pt.x - hit.point.x, pt.y - hit.point.y) || 1,
+        startAngle: Math.atan2(pt.y - hit.point.y, pt.x - hit.point.x),
+      };
+    }
+  };
+
+  // Xử lý Rê chuột / Kéo ngón tay trên Canvas
+  const handlePointerMove = e => {
+    const drag = dragStateRef.current;
+    if (!drag) return;
+    const pt = getCanvasPoint(e);
+    const faces = facesRef.current;
+    if (!faces || !faces[0]) return;
+
+    const rRect = { x: 0, y: 0, w: canvasRef.current.width, h: canvasRef.current.height };
+    const P = faces[0].p;
+
+    setStickers(prev => {
+      const copy = [...prev];
+      const cur = { ...copy[drag.stkIdx] };
+      if (!cur) return prev;
+
+      if (drag.mode === 'body') {
+        // 1. Kiểm tra hút dính thông minh (Magnetic Landmark Snapping)
+        const snap = findNearestAnchor(pt.x, pt.y, P, rRect);
+
+        if (snap && snap.isSnapped) {
+          cur.anchor = snap.key;
+          cur.offsetX = 0;
+          cur.offsetY = 0;
+          setSnappedAnchor(snap.key);
+        } else {
+          // Kéo tự do: tính toán độ dịch chuyển
+          const fw = Math.hypot(P[454][0] - P[234][0], P[454][1] - P[234][1]) * rRect.w || 200;
+          const dx = ((pt.x - drag.startMx) / fw) * 100;
+          const dy = ((pt.y - drag.startMy) / fw) * 100;
+          cur.offsetX = Math.round(drag.initOffsetX + dx);
+          cur.offsetY = Math.round(drag.initOffsetY + dy);
+          setSnappedAnchor(null);
+        }
+      } else if (drag.mode === 'rotate') {
+        // 2. Xoay góc tự do
+        const curAngle = Math.atan2(pt.y - drag.centerPt.y, pt.x - drag.centerPt.x);
+        const deltaDeg = ((curAngle - drag.startAngle) * 180) / Math.PI;
+        cur.rotation = Math.round((drag.initRot + deltaDeg) % 360);
+      } else if (drag.mode === 'scale') {
+        // 3. Phóng to / Thu nhỏ
+        const curDist = Math.hypot(pt.x - drag.centerPt.x, pt.y - drag.centerPt.y);
+        const scaleRatio = curDist / drag.startDist;
+        cur.scale = Math.max(0.2, Math.min(2.8, +(drag.initScale * scaleRatio).toFixed(2)));
+      }
+
+      copy[drag.stkIdx] = cur;
+      return copy;
+    });
+  };
+
+  // Thả chuột / Kết thúc kéo
+  const handlePointerUp = () => {
+    dragStateRef.current = null;
+    setSnappedAnchor(null);
+  };
+
+  // Thêm sticker từ danh mục
+  const handleAddPresetSticker = item => {
+    const newStk = {
+      ...item,
+      id: 'stk_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+    };
+    setStickers(prev => [...prev, newStk]);
+    setSelectedStkIdx(stickers.length);
+    showToast(`Đã thêm: ${item.name} (chạm kéo trên mặt để dời)`);
+  };
+
+  // Tải tệp ảnh chân dung mẫu từ máy
+  const handleUploadUserPortrait = e => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const img = new Image();
+      img.src = ev.target.result;
+      img.onload = () => {
+        sampleImgRef.current = img;
+        facesRef.current = [];
+        setModelKey('upload');
+        showToast('Đã tải ảnh chân dung lên!');
+      };
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  // Tải tệp PNG sticker từ máy
+  const handleUploadCustomSticker = e => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const newStk = {
+        id: 'stk_custom_' + Date.now().toString(36),
+        name: file.name.replace(/\.[^/.]+$/, ''),
+        type: 'image',
+        url: ev.target.result,
+        anchor: 'cheeks',
+        scale: 1,
+        rotation: 0,
+        opacity: 1,
+      };
+      setStickers(prev => [...prev, newStk]);
+      setSelectedStkIdx(stickers.length);
+      showToast('Đã tải ảnh sticker lên!');
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  // Áp dụng bộ lọc mẫu 1-chạm (Template)
+  const handleApplyTemplate = tpl => {
+    setFilterName(tpl.name);
+    setFilterIcon(tpl.icon);
+    setStickers(tpl.stickers || []);
+    setBeauty(tpl.beauty);
+    setLook(tpl.look);
+    setColor(tpl.color);
+    setSelectedStkIdx(0);
+    showToast(`Đã áp dụng mẫu: ${tpl.name}`);
+  };
+
+  // Lưu bộ lọc vào LocalStorage
+  const handleSaveFilter = () => {
+    const filterObj = {
+      id: filterId,
+      name: filterName.trim() || 'Bộ lọc chưa đặt tên',
+      icon: filterIcon,
+      stickers,
+      beauty,
+      look,
+      color,
+    };
+    const ok = saveCustomFilter(filterObj);
+    if (ok) {
+      setSavedList(getCustomFilters());
+      showToast('Đã lưu bộ lọc thành công! Vào Booth để dùng ngay.');
+    }
+  };
+
+  // Xuất file JSON
+  const handleExportJson = () => {
+    const jsonStr = exportFiltersJson();
+    const blob = new Blob([jsonStr], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sgt_filters_${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Đã xuất tệp JSON cấu hình bộ lọc!');
+  };
+
+  // Nhập file JSON
+  const handleImportJson = e => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const res = importFiltersJson(ev.target.result);
+      if (res.success) {
+        setSavedList(getCustomFilters());
+        showToast(`Nhập thành công ${res.count} bộ lọc!`);
+      } else {
+        alert('Lỗi nạp tệp: ' + res.error);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  // Áp dụng filter đã lưu
+  const handleLoadSaved = f => {
+    setFilterId(f.id);
+    setFilterName(f.name);
+    setFilterIcon(f.icon || '✨');
+    setStickers(f.stickers || []);
+    if (f.beauty) setBeauty(f.beauty);
+    if (f.look) setLook(f.look);
+    if (f.color) setColor(f.color);
+    showToast(`Đã mở: ${f.name}`);
+  };
+
+  const currentStk = stickers[selectedStkIdx];
+
+  return (
+    <div className="fs-body">
+      {/* 1. Header Bar */}
+      <header className="fs-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <a href="/" className="fs-brand" title="Quay về Trang chủ Saigon Trade">
+            <span className="fs-logo-mark">SGT</span>
+            <span>Filter Studio</span>
+          </a>
+
+          <div className="fs-title-bar">
+            <button
+              type="button"
+              className="fs-icon-btn"
+              title="Đổi biểu tượng"
+              onClick={() => {
+                const nextIdx = (POPULAR_EMOJIS.indexOf(filterIcon) + 1) % POPULAR_EMOJIS.length;
+                setFilterIcon(POPULAR_EMOJIS[nextIdx]);
+              }}
+            >
+              {filterIcon}
+            </button>
+            <input
+              type="text"
+              className="fs-name-input"
+              value={filterName}
+              onChange={e => setFilterName(e.target.value)}
+              placeholder="Đặt tên bộ lọc..."
+            />
+          </div>
+        </div>
+
+        <div className="fs-actions">
+          {/* Nút Giữ để so sánh Trước / Sau */}
+          <button
+            type="button"
+            className="fs-btn compare"
+            onMouseDown={() => setCompareBefore(true)}
+            onMouseUp={() => setCompareBefore(false)}
+            onTouchStart={() => setCompareBefore(true)}
+            onTouchEnd={() => setCompareBefore(false)}
+            title="Nhấn giữ để so sánh ảnh gốc"
+          >
+            <Icon name="sparkle" size={14} />
+            <span>{compareBefore ? 'Đang xem ảnh gốc' : 'Giữ xem gốc'}</span>
+          </button>
+
+          <label className="fs-btn" title="Nhập cấu hình từ máy">
+            <Icon name="upload" size={14} />
+            <span>Nhập</span>
+            <input type="file" accept=".json" style={{ display: 'none' }} onChange={handleImportJson} />
+          </label>
+
+          <button type="button" className="fs-btn" onClick={handleExportJson} title="Xuất tệp JSON">
+            <Icon name="download" size={14} />
+            <span>Xuất</span>
+          </button>
+
+          <button type="button" className="fs-btn primary" onClick={handleSaveFilter}>
+            <Icon name="check" size={14} />
+            <span>Lưu Bộ Lọc</span>
+          </button>
+
+          <a href="/" className="fs-btn" title="Mở Photo Booth thử nghiệm">
+            <Icon name="camera" size={14} />
+            <span>Photo Booth</span>
+          </a>
+        </div>
+      </header>
+
+      {/* 2. Main Studio Workspace */}
+      <div className="fs-workspace">
+        {/* Left Stage View */}
+        <div className="fs-stage-wrap">
+          {/* Status Badge */}
+          <div className="fs-status-pill">
+            <span className={`fs-status-dot ${faceState() === 1 ? 'loading' : ''}`} />
+            <span>
+              {faceState() === 2
+                ? `Đã nhận diện: ${faceCount} khuôn mặt`
+                : faceState() === 1
+                ? 'Đang nạp AI...'
+                : 'Chưa thấy mặt'}
+            </span>
+          </div>
+
+          {/* Model Selector Bar above Canvas */}
+          <div className="fs-model-bar">
+            <button
+              type="button"
+              className={`fs-model-pill ${modelKey === 'demo-1' ? 'active' : ''}`}
+              onClick={() => setModelKey('demo-1')}
+            >
+              <Icon name="user" size={13} />
+              <span>Mẫu Nữ 1</span>
+            </button>
+            <button
+              type="button"
+              className={`fs-model-pill ${modelKey === 'demo-2' ? 'active' : ''}`}
+              onClick={() => setModelKey('demo-2')}
+            >
+              <Icon name="user" size={13} />
+              <span>Mẫu Nữ 2</span>
+            </button>
+            <label className={`fs-model-pill ${modelKey === 'upload' ? 'active' : ''}`}>
+              <Icon name="upload" size={13} />
+              <span>Tải ảnh</span>
+              <input type="file" accept="image/*" style={{ display: 'none' }} onChange={handleUploadUserPortrait} />
+            </label>
+            <button
+              type="button"
+              className={`fs-model-pill ${modelKey === 'camera' ? 'active' : ''}`}
+              onClick={() => setModelKey('camera')}
+            >
+              <Icon name="camera" size={13} />
+              <span>Camera</span>
+            </button>
+          </div>
+
+          {/* Canvas Box (Direct Touch/Mouse Dragging) */}
+          <div
+            className="fs-canvas-box"
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+          >
+            <canvas ref={canvasRef} className="fs-canvas" width={720} height={1280} />
+            <video ref={videoRef} className="fs-hidden-video" playsInline muted autoPlay />
+          </div>
+
+          {/* Bottom Toolbar under Canvas */}
+          <div className="fs-stage-toolbar">
+            <button
+              type="button"
+              className={`fs-tool-btn ${showWireframe ? 'active' : ''}`}
+              onClick={() => setShowWireframe(v => !v)}
+              title="Hiện các điểm neo giải phẫu trên mặt"
+            >
+              <Icon name="fit" size={14} />
+              <span>Điểm neo: {showWireframe ? 'BẬT' : 'TẮT'}</span>
+            </button>
+
+            <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)' }}>
+              Mẹo: Kéo trực tiếp sticker trên mặt để định vị, xoay và chỉnh cỡ
+            </span>
+          </div>
+        </div>
+
+        {/* Right Inspector Panel */}
+        <div className="fs-inspector">
+          {/* Tabs */}
+          <div className="fs-tabs">
+            <button
+              type="button"
+              className={`fs-tab ${activeTab === 'stickers' ? 'active' : ''}`}
+              onClick={() => setActiveTab('stickers')}
+            >
+              <Icon name="image" size={13} />
+              <span>Sticker</span>
+            </button>
+            <button
+              type="button"
+              className={`fs-tab ${activeTab === 'presets' ? 'active' : ''}`}
+              onClick={() => setActiveTab('presets')}
+            >
+              <Icon name="sparkle" size={13} />
+              <span>Mẫu Sẵn</span>
+            </button>
+            <button
+              type="button"
+              className={`fs-tab ${activeTab === 'skin' ? 'active' : ''}`}
+              onClick={() => setActiveTab('skin')}
+            >
+              <Icon name="user" size={13} />
+              <span>Da & Dáng</span>
+            </button>
+            <button
+              type="button"
+              className={`fs-tab ${activeTab === 'makeup' ? 'active' : ''}`}
+              onClick={() => setActiveTab('makeup')}
+            >
+              <Icon name="sparkle" size={13} />
+              <span>Makeup</span>
+            </button>
+            <button
+              type="button"
+              className={`fs-tab ${activeTab === 'color' ? 'active' : ''}`}
+              onClick={() => setActiveTab('color')}
+            >
+              <Icon name="filters" size={13} />
+              <span>Màu Sắc</span>
+            </button>
+            <button
+              type="button"
+              className={`fs-tab ${activeTab === 'myFilters' ? 'active' : ''}`}
+              onClick={() => setActiveTab('myFilters')}
+            >
+              <Icon name="folder" size={13} />
+              <span>Đã Lưu ({savedList.length})</span>
+            </button>
+          </div>
+
+          <div className="fs-tab-content">
+            {/* TAB 1: STICKERS */}
+            {activeTab === 'stickers' && (
+              <>
+                <div className="fs-section">
+                  <div className="fs-sec-title">
+                    <span>Thư Viện Sticker Bấm Thêm</span>
+                    <label className="fs-btn" style={{ padding: '3px 8px', fontSize: 11 }}>
+                      + Tải PNG
+                      <input type="file" accept="image/png,image/webp" style={{ display: 'none' }} onChange={handleUploadCustomSticker} />
+                    </label>
+                  </div>
+
+                  {/* Sub-category Tabs */}
+                  <div className="fs-subcat-tabs">
+                    {Object.entries(STICKER_CATEGORIES).map(([key, cat]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        className={`fs-subcat-btn ${stkCategory === key ? 'active' : ''}`}
+                        onClick={() => setStkCategory(key)}
+                      >
+                        {cat.name}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="fs-sticker-grid">
+                    {STICKER_CATEGORIES[stkCategory]?.items.map((stk, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        className="fs-sticker-item"
+                        title={`Thêm ${stk.name}`}
+                        onClick={() => handleAddPresetSticker(stk)}
+                      >
+                        {stk.type === 'badge_sgt' ? (
+                          <span className="fs-custom-stk-badge">SGT</span>
+                        ) : (
+                          <span>{stk.emoji}</span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="fs-section">
+                  <div className="fs-sec-title">
+                    <span>Sticker Trên Mặt ({stickers.length})</span>
+                  </div>
+                  {stickers.length === 0 ? (
+                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', textAlign: 'center', padding: '12px 0' }}>
+                      Chưa có sticker nào. Chọn từ thư viện mẫu ở trên!
+                    </div>
+                  ) : (
+                    stickers.map((stk, idx) => (
+                      <div
+                        key={stk.id}
+                        className={`fs-layer-card ${selectedStkIdx === idx ? 'selected' : ''}`}
+                        onClick={() => setSelectedStkIdx(idx)}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <span style={{ fontSize: 20 }}>
+                            {stk.type === 'badge_sgt' ? (
+                              <span className="fs-custom-stk-badge sm">SGT</span>
+                            ) : (
+                              stk.emoji || <Icon name="image" size={16} />
+                            )}
+                          </span>
+                          <div>
+                            <div style={{ fontSize: 12.5, fontWeight: 700 }}>
+                              {stk.name || `Sticker #${idx + 1}`}
+                            </div>
+                            <div style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.5)' }}>
+                              Neo: {FACE_ANCHORS[stk.anchor]?.name?.split(' ')[0] || stk.anchor}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button
+                            type="button"
+                            className="fs-del-btn"
+                            title="Xóa sticker này"
+                            onClick={e => {
+                              e.stopPropagation();
+                              setStickers(prev => prev.filter((_, i) => i !== idx));
+                              if (selectedStkIdx === idx) setSelectedStkIdx(-1);
+                            }}
+                          >
+                            <Icon name="trash" size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                {currentStk && (
+                  <div className="fs-section">
+                    <div className="fs-sec-title">
+                      <span>Tinh chỉnh: {currentStk.name}</span>
+                    </div>
+
+                    <div className="fs-slider-row">
+                      <div className="fs-slider-header">
+                        <span>Điểm neo giải phẫu</span>
+                      </div>
+                      <select
+                        className="fs-select"
+                        value={currentStk.anchor || 'cheeks'}
+                        onChange={e => {
+                          const val = e.target.value;
+                          setStickers(prev => {
+                            const c = [...prev];
+                            c[selectedStkIdx] = { ...c[selectedStkIdx], anchor: val, offsetX: 0, offsetY: 0 };
+                            return c;
+                          });
+                        }}
+                      >
+                        {Object.values(FACE_ANCHORS).map(anc => (
+                          <option key={anc.id} value={anc.id}>
+                            {anc.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="fs-slider-row">
+                      <div className="fs-slider-header">
+                        <span>Kích thước</span>
+                        <span className="fs-slider-val">{Math.round((currentStk.scale || 1) * 100)}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        className="fs-range"
+                        min="0.2"
+                        max="2.5"
+                        step="0.05"
+                        value={currentStk.scale || 1}
+                        onChange={e => {
+                          const val = +e.target.value;
+                          setStickers(prev => {
+                            const c = [...prev];
+                            c[selectedStkIdx] = { ...c[selectedStkIdx], scale: val };
+                            return c;
+                          });
+                        }}
+                      />
+                    </div>
+
+                    <div className="fs-slider-row">
+                      <div className="fs-slider-header">
+                        <span>Góc xoay</span>
+                        <span className="fs-slider-val">{currentStk.rotation || 0}°</span>
+                      </div>
+                      <input
+                        type="range"
+                        className="fs-range"
+                        min="-180"
+                        max="180"
+                        step="1"
+                        value={currentStk.rotation || 0}
+                        onChange={e => {
+                          const val = +e.target.value;
+                          setStickers(prev => {
+                            const c = [...prev];
+                            c[selectedStkIdx] = { ...c[selectedStkIdx], rotation: val };
+                            return c;
+                          });
+                        }}
+                      />
+                    </div>
+
+                    <div className="fs-slider-row">
+                      <div className="fs-slider-header">
+                        <span>Độ trong suốt</span>
+                        <span className="fs-slider-val">{Math.round((currentStk.opacity ?? 1) * 100)}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        className="fs-range"
+                        min="0.1"
+                        max="1"
+                        step="0.05"
+                        value={currentStk.opacity ?? 1}
+                        onChange={e => {
+                          const val = +e.target.value;
+                          setStickers(prev => {
+                            const c = [...prev];
+                            c[selectedStkIdx] = { ...c[selectedStkIdx], opacity: val };
+                            return c;
+                          });
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* TAB 2: PRESETS (1-CLICK TEMPLATES) */}
+            {activeTab === 'presets' && (
+              <div className="fs-section">
+                <div className="fs-sec-title">
+                  <span>Mẫu Bộ Lọc Có Sẵn (1 Chạm)</span>
+                </div>
+                <div className="fs-presets-grid">
+                  {PRESET_TEMPLATES.map((tpl, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      className="fs-preset-card"
+                      onClick={() => handleApplyTemplate(tpl)}
+                    >
+                      <span className="fs-preset-icon">
+                        {tpl.icon === 'SGT' ? <span className="fs-custom-stk-badge sm">SGT</span> : tpl.icon}
+                      </span>
+                      <span className="fs-preset-name">{tpl.name}</span>
+                      <span className="fs-preset-desc">{tpl.desc}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* TAB 3: SKIN & SHAPE */}
+            {activeTab === 'skin' && (
+              <div className="fs-section">
+                <div className="fs-sec-title">
+                  <span>Da & Dáng Mặt (WebGL 60 FPS)</span>
+                  <button
+                    type="button"
+                    className="fs-del-btn"
+                    style={{ fontSize: 11, color: 'var(--fs-cyan)' }}
+                    onClick={() => setBeauty({ smooth: 40, bright: 25, rosy: 20, glow: 15, slim: 10, eyes: 10, lip: 0, blush: 0, tone: 'cream', temp: 0 })}
+                  >
+                    Đặt lại
+                  </button>
+                </div>
+
+                <div className="fs-slider-row">
+                  <div className="fs-slider-header">
+                    <span>Mịn da tự nhiên</span>
+                    <span className="fs-slider-val">{beauty.smooth}</span>
+                  </div>
+                  <input
+                    type="range"
+                    className="fs-range"
+                    min="0"
+                    max="100"
+                    value={beauty.smooth}
+                    onChange={e => setBeauty(b => ({ ...b, smooth: +e.target.value }))}
+                  />
+                </div>
+
+                <div className="fs-slider-row">
+                  <div className="fs-slider-header">
+                    <span>Sáng da</span>
+                    <span className="fs-slider-val">{beauty.bright}</span>
+                  </div>
+                  <input
+                    type="range"
+                    className="fs-range"
+                    min="0"
+                    max="100"
+                    value={beauty.bright}
+                    onChange={e => setBeauty(b => ({ ...b, bright: +e.target.value }))}
+                  />
+                </div>
+
+                <div className="fs-slider-row">
+                  <div className="fs-slider-header">
+                    <span>Hồng hào tươi tắn</span>
+                    <span className="fs-slider-val">{beauty.rosy}</span>
+                  </div>
+                  <input
+                    type="range"
+                    className="fs-range"
+                    min="0"
+                    max="100"
+                    value={beauty.rosy}
+                    onChange={e => setBeauty(b => ({ ...b, rosy: +e.target.value }))}
+                  />
+                </div>
+
+                <div className="fs-slider-row">
+                  <div className="fs-slider-header">
+                    <span>Rạng rỡ căng bóng</span>
+                    <span className="fs-slider-val">{beauty.glow}</span>
+                  </div>
+                  <input
+                    type="range"
+                    className="fs-range"
+                    min="0"
+                    max="100"
+                    value={beauty.glow}
+                    onChange={e => setBeauty(b => ({ ...b, glow: +e.target.value }))}
+                  />
+                </div>
+
+                <div className="fs-slider-row">
+                  <div className="fs-slider-header">
+                    <span>Thon gọn cằm V-line</span>
+                    <span className="fs-slider-val">{beauty.slim}</span>
+                  </div>
+                  <input
+                    type="range"
+                    className="fs-range"
+                    min="0"
+                    max="100"
+                    value={beauty.slim}
+                    onChange={e => setBeauty(b => ({ ...b, slim: +e.target.value }))}
+                  />
+                </div>
+
+                <div className="fs-slider-row">
+                  <div className="fs-slider-header">
+                    <span>Mắt to tròn</span>
+                    <span className="fs-slider-val">{beauty.eyes}</span>
+                  </div>
+                  <input
+                    type="range"
+                    className="fs-range"
+                    min="0"
+                    max="100"
+                    value={beauty.eyes}
+                    onChange={e => setBeauty(b => ({ ...b, eyes: +e.target.value }))}
+                  />
+                </div>
+
+                <div className="fs-slider-row">
+                  <div className="fs-slider-header">
+                    <span>Tông da (Lạnh - Ấm)</span>
+                    <span className="fs-slider-val">{beauty.temp || 0}</span>
+                  </div>
+                  <input
+                    type="range"
+                    className="fs-range"
+                    min="-100"
+                    max="100"
+                    value={beauty.temp || 0}
+                    onChange={e => setBeauty(b => ({ ...b, temp: +e.target.value }))}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* TAB 4: MAKEUP */}
+            {activeTab === 'makeup' && (
+              <>
+                <div className="fs-section">
+                  <div className="fs-sec-title">
+                    <span>Son Môi</span>
+                    <span style={{ fontSize: 11, color: 'var(--fs-cyan)' }}>{look.lip}</span>
+                  </div>
+
+                  <div className="fs-slider-row">
+                    <div className="fs-slider-header">
+                      <span>Độ đậm son môi</span>
+                      <span className="fs-slider-val">{beauty.lip}</span>
+                    </div>
+                    <input
+                      type="range"
+                      className="fs-range"
+                      min="0"
+                      max="100"
+                      value={beauty.lip}
+                      onChange={e => setBeauty(b => ({ ...b, lip: +e.target.value }))}
+                    />
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                    {LIP_COLORS.map(item => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setLook(l => ({ ...l, lip: item.id }))}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          padding: '4px 8px',
+                          borderRadius: 99,
+                          border: look.lip === item.id ? '2px solid #fff' : '1px solid rgba(255,255,255,0.15)',
+                          background: 'rgba(255,255,255,0.06)',
+                          color: '#fff',
+                          fontSize: 11,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <span style={{ width: 12, height: 12, borderRadius: '50%', background: item.color }} />
+                        <span>{item.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="fs-section">
+                  <div className="fs-sec-title">
+                    <span>Má Hồng</span>
+                  </div>
+
+                  <div className="fs-slider-row">
+                    <div className="fs-slider-header">
+                      <span>Độ đậm má hồng</span>
+                      <span className="fs-slider-val">{beauty.blush}</span>
+                    </div>
+                    <input
+                      type="range"
+                      className="fs-range"
+                      min="0"
+                      max="100"
+                      value={beauty.blush}
+                      onChange={e => setBeauty(b => ({ ...b, blush: +e.target.value }))}
+                    />
+                  </div>
+
+                  <div className="fs-slider-row">
+                    <div className="fs-slider-header">
+                      <span>Kiểu đánh má</span>
+                    </div>
+                    <select
+                      className="fs-select"
+                      value={look.blush}
+                      onChange={e => setLook(l => ({ ...l, blush: e.target.value }))}
+                    >
+                      {BLUSH_STYLES.map(s => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* TAB 5: COLOR & OPTICS */}
+            {activeTab === 'color' && (
+              <div className="fs-section">
+                <div className="fs-sec-title">
+                  <span>Màu Sắc & Bù Sáng Quang Học</span>
+                </div>
+
+                <div className="fs-slider-row">
+                  <div className="fs-slider-header">
+                    <span>Bù sáng quang học EV</span>
+                    <span className="fs-slider-val">{color.ev > 0 ? `+${color.ev}` : color.ev}</span>
+                  </div>
+                  <input
+                    type="range"
+                    className="fs-range"
+                    min="-1.5"
+                    max="1.5"
+                    step="0.05"
+                    value={color.ev || 0}
+                    onChange={e => setColor(c => ({ ...c, ev: +e.target.value }))}
+                  />
+                </div>
+
+                <div className="fs-slider-row">
+                  <div className="fs-slider-header">
+                    <span>Bộ lọc điện ảnh</span>
+                  </div>
+                  <select
+                    className="fs-select"
+                    value={color.flt || 'none'}
+                    onChange={e => setColor(c => ({ ...c, flt: e.target.value }))}
+                  >
+                    <option value="none">Gốc (Không lọc)</option>
+                    <option value="trong">Trong trẻo (Hàn Quốc)</option>
+                    <option value="am">Ấm áp (Nắng chiều SECC)</option>
+                    <option value="film">Điện ảnh cổ điển</option>
+                    <option value="hong">Hồng phấn nhẹ nhàng</option>
+                  </select>
+                </div>
+
+                {color.flt !== 'none' && (
+                  <div className="fs-slider-row">
+                    <div className="fs-slider-header">
+                      <span>Độ mạnh bộ lọc</span>
+                      <span className="fs-slider-val">{color.fltA}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      className="fs-range"
+                      min="0"
+                      max="100"
+                      value={color.fltA}
+                      onChange={e => setColor(c => ({ ...c, fltA: +e.target.value }))}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* TAB 6: MY FILTERS */}
+            {activeTab === 'myFilters' && (
+              <div className="fs-section">
+                <div className="fs-sec-title">
+                  <span>Kho Bộ Lọc Đã Lưu ({savedList.length})</span>
+                </div>
+
+                {savedList.length === 0 ? (
+                  <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', textAlign: 'center', padding: '16px 0' }}>
+                    Chưa có bộ lọc nào được lưu. Hãy bấm "Lưu Bộ Lọc" ở góc phải trên!
+                  </div>
+                ) : (
+                  savedList.map(f => (
+                    <div
+                      key={f.id}
+                      className={`fs-layer-card ${filterId === f.id ? 'selected' : ''}`}
+                      onClick={() => handleLoadSaved(f)}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <span style={{ fontSize: 24 }}>{f.icon || '✨'}</span>
+                        <div>
+                          <div style={{ fontSize: 13, fontWeight: 700 }}>{f.name}</div>
+                          <div style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.5)' }}>
+                            {f.stickers?.length || 0} sticker · {f.status === 'published' ? 'Đã duyệt' : 'Cục bộ'}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: 4 }}>
+                        <button
+                          type="button"
+                          className="fs-del-btn"
+                          title="Xóa bộ lọc"
+                          onClick={e => {
+                            e.stopPropagation();
+                            if (confirm(`Bạn có chắc muốn xóa bộ lọc "${f.name}" không?`)) {
+                              deleteCustomFilter(f.id);
+                              setSavedList(getCustomFilters());
+                              showToast('Đã xóa bộ lọc');
+                            }
+                          }}
+                        >
+                          <Icon name="trash" size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Toast Message */}
+      {toast && <div className="fs-toast">{toast}</div>}
+    </div>
+  );
+}

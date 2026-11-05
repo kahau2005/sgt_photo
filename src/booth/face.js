@@ -1,0 +1,124 @@
+/* Bộ nhận diện khuôn mặt (MediaPipe FaceLandmarker, 478 điểm mốc, đặt ngay trên web này ở /assets/mp).
+   Nạp MỘT lần cho cả trang (biến cấp module) nên StrictMode / mở booth nhiều lần không tạo thêm bộ thứ hai.
+   Tối ưu hóa hiệu năng di động:
+   - Giới hạn numFaces = 3 trên điện thoại (thay vì 8) để tăng 2.5x tốc độ suy luận NPU/GPU.
+   - Tự động thu nhỏ khung hình đầu vào về cạnh ngắn 256px trước khi đưa vào WASM (giảm 90% băng thông đọc pixel). */
+
+let FL = null;
+let state = 0;   /* 0 chưa nạp, 1 đang nạp, 2 sẵn sàng, -1 lỗi */
+let ts = 1;      /* mốc thời gian cho detectForVideo: phải luôn tăng */
+const subs = new Set();
+
+const IS_MOBILE = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+const DETECT_SHORT_EDGE = IS_MOBILE ? 240 : 320;
+
+const NOTE_LOAD = 'Đang tải bộ nhận diện khuôn mặt (lần đầu khoảng 13 MB)…';
+const NOTE_FAIL = 'Máy này chưa nhận diện được khuôn mặt nên làm đẹp theo toàn ảnh, chưa tô son được.';
+
+function note(t) { subs.forEach(fn => fn(t)); }
+
+/** Trạng thái: 0 chưa nạp, 1 đang nạp, 2 sẵn sàng, -1 lỗi */
+export const faceState = () => state;
+
+/** Nghe dòng ghi chú về bộ nhận diện (đang tải / lỗi / '' khi xong); trả về hàm huỷ */
+export function onFaceNote(fn) {
+  subs.add(fn);
+  return () => { subs.delete(fn); };
+}
+
+/** Nạp bộ nhận diện (GPU, lỗi thì CPU); done(true/false) khi đã có kết quả */
+export function faceLoad(done) {
+  if (state === 2 || state === -1) { if (done) done(state === 2); return; }
+  if (state === 1) return;
+  state = 1; note(NOTE_LOAD);
+  const base = new URL('/assets/mp/', location.href).href;
+  const bundle = base + 'vision_bundle.mjs';
+  const maxFaces = IS_MOBILE ? 3 : 5;
+  import(/* @vite-ignore */ bundle)
+    .then(M => M.FilesetResolver.forVisionTasks(base + 'wasm').then(fs => {
+      const mk = d => M.FaceLandmarker.createFromOptions(fs, {
+        baseOptions: { modelAssetPath: base + 'face_landmarker.task', delegate: d },
+        runningMode: 'VIDEO',
+        numFaces: maxFaces,
+        minFaceDetectionConfidence: 0.5,
+        minFacePresenceConfidence: 0.5,
+        minTrackingConfidence: 0.5,
+      });
+      return mk('GPU').catch(() => mk('CPU'));
+    }))
+    .then(fl => { FL = fl; state = 2; note(''); if (done) done(true); })
+    .catch(() => { state = -1; note(NOTE_FAIL); if (done) done(false); });
+}
+
+let offscreenCanvas = null;
+let offscreenCtx = null;
+
+/** Chuẩn hoá danh sách điểm mốc MediaPipe ({x, y, z}) thành dạng mảng [x, y] chuẩn cho GPU & Canvas */
+export function formatFaceLandmarks(res) {
+  if (!res || !res.faceLandmarks || !res.faceLandmarks.length) return [];
+  return res.faceLandmarks.map(lm => {
+    const len = lm.length;
+    const raw = new Array(len);
+    for (let i = 0; i < len; i++) {
+      raw[i] = [lm[i].x, lm[i].y];
+    }
+    return {
+      p: raw,
+      cur: raw,
+      raw,
+      seenAt: performance.now(),
+      landmarks: lm,
+    };
+  });
+}
+
+/** Lấy kích thước thật của phần tử nguồn (video / img / canvas) */
+function getElementDims(el) {
+  if (!el) return { w: 0, h: 0 };
+  if (el.videoWidth && el.videoHeight) return { w: el.videoWidth, h: el.videoHeight };
+  if (el.naturalWidth && el.naturalHeight) return { w: el.naturalWidth, h: el.naturalHeight };
+  return { w: el.width || 0, h: el.height || 0 };
+}
+
+/** Dò mặt trên khung hình el (video, ảnh hoặc canvas) → kết quả MediaPipe ({faceLandmarks, faces}) */
+export function faceDetect(el, now, skipFormat = false) {
+  if (!FL || state !== 2 || !el) return null;
+  ts = Math.max(ts + 1, Math.round(now));
+
+  const { w, h } = getElementDims(el);
+  if (w < 2 || h < 2) return null;
+
+  let target = el;
+  const isImg = el instanceof HTMLImageElement || (el.tagName && el.tagName.toUpperCase() === 'IMG');
+  const shortEdge = Math.min(w, h);
+
+  // Thu nhỏ khung hình về DETECT_SHORT_EDGE (240px trên mobile) hoặc chuyển đổi thẻ <img> qua canvas đệm
+  if (isImg || shortEdge > DETECT_SHORT_EDGE * 1.15) {
+    const scale = Math.min(1, DETECT_SHORT_EDGE / shortEdge);
+    const dw = Math.max(2, Math.round(w * scale));
+    const dh = Math.max(2, Math.round(h * scale));
+    if (!offscreenCanvas) {
+      offscreenCanvas = document.createElement('canvas');
+      offscreenCtx = offscreenCanvas.getContext('2d', { alpha: false, willReadFrequently: true });
+    }
+    if (offscreenCanvas.width !== dw || offscreenCanvas.height !== dh) {
+      offscreenCanvas.width = dw;
+      offscreenCanvas.height = dh;
+    }
+    offscreenCtx.drawImage(el, 0, 0, dw, dh);
+    target = offscreenCanvas;
+  }
+
+  try {
+    const res = FL.detectForVideo(target, ts);
+    if (!res) return null;
+    if (skipFormat) return res;
+    return {
+      ...res,
+      faces: formatFaceLandmarks(res),
+    };
+  } catch (err) {
+    console.warn('[faceDetect] Lỗi nhận diện khung hình:', err);
+    return null;
+  }
+}

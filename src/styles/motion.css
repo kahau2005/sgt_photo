@@ -1,0 +1,448 @@
+/* Chuyển động & trang trí — phong cách trẻ trung, năng động, nhẹ nhàng (tông đỏ thương hiệu, không hồng): nảy lò xo, bồng bềnh.
+   Gồm: hiện dần khi cuộn, tiêu đề nảy từng từ + chữ xoay vòng + nét vút, màn intro / chuyển trang kiểu ống kính,
+   con trỏ chấm mềm, nền đốm màu + hình hình học bay, chồng ảnh in, băng chữ chạy.
+   Mọi thứ tự tắt khi bật "giảm chuyển động" (quy tắc cuối brand.css + kiểm tra trong JS) */
+:root{
+  --spring:cubic-bezier(.34,1.56,.64,1);--soft:cubic-bezier(.25,.8,.25,1);--ease-io:cubic-bezier(.65,0,.35,1);
+  --hi:#ef4f52; /* đỏ sáng để nhấn trên nền tối (đủ tương phản hơn đỏ thương hiệu) */
+}
+
+/* ---------- Hiện dần khi cuộn tới (data-in do fx.jsx gắn): nảy nhẹ lên ---------- */
+.rv{opacity:0;translate:0 22px;scale:.97;transition:opacity .6s var(--soft),translate .75s var(--spring),scale .75s var(--spring);transition-delay:calc(var(--i,0) * 70ms)}
+.rv[data-in]{opacity:1;translate:0 0;scale:1}
+.ev-card.rv{transition:opacity .6s var(--soft),translate .75s var(--spring),scale .75s var(--spring),transform .45s var(--spring),box-shadow .3s,border-color .3s;transition-delay:calc(var(--i,0) * 70ms),calc(var(--i,0) * 70ms),calc(var(--i,0) * 70ms),0s,0s,0s}
+.nav-card.rv{transition:opacity .6s var(--soft),translate .75s var(--spring),scale .75s var(--spring),transform .4s var(--spring),border-color .2s,box-shadow .2s;transition-delay:calc(var(--i,0) * 70ms),calc(var(--i,0) * 70ms),calc(var(--i,0) * 70ms),0s,0s,0s}
+/* ảnh trong album rơi vào hơi nghiêng như ảnh in rồi thẳng lại */
+.tile.rv{rotate:var(--r0,0deg);scale:.9;transition:opacity .6s var(--soft),translate .8s var(--spring),scale .8s var(--spring),rotate .8s var(--spring),transform .4s var(--spring),box-shadow .3s;transition-delay:calc(var(--i,0) * 60ms),calc(var(--i,0) * 60ms),calc(var(--i,0) * 60ms),calc(var(--i,0) * 60ms),0s,0s}
+.tile.rv:nth-child(3n){--r0:-2deg}.tile.rv:nth-child(3n+1){--r0:1.5deg}.tile.rv:nth-child(3n+2){--r0:-1deg}
+.tile.rv[data-in]{rotate:0deg;scale:1}
+/* tiêu đề nảy lên từng từ */
+.rv.split{display:block;opacity:1;translate:none;scale:none}
+.split .w{display:inline-block;overflow:hidden;vertical-align:top;padding:.16em .04em .34em;margin:-.16em -.04em -.34em}
+.split .w>span{display:inline-block;translate:0 110%;rotate:8deg;scale:.9;transform-origin:50% 100%;transition:translate .8s var(--spring),rotate .8s var(--spring),scale .8s var(--spring);transition-delay:calc(var(--i,0) * 70ms + 60ms)}
+.split[data-in] .w>span{translate:0 0;rotate:0deg;scale:1}
+/* "Saigon Trade" có nét vút tự vẽ */
+.hl{position:relative;display:inline-block}
+.split .nowrap{white-space:nowrap}
+.squiggle{position:absolute;left:-2%;bottom:-.16em;width:104%;height:.32em;overflow:visible}
+.squiggle path{fill:none;stroke:var(--hi);stroke-width:4;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 1.1s var(--soft) 1s}
+.split[data-in] .squiggle path{stroke-dashoffset:0}
+/* chữ xoay vòng: sự kiện → hội chợ → triển lãm → hội nghị */
+.rot{display:inline-block;vertical-align:top;overflow:hidden;padding:.16em .04em .22em;margin:-.16em -.04em -.22em}
+.rot-w{display:inline-block;color:var(--hi);animation:rotIn .7s var(--spring) both}
+@keyframes rotIn{from{opacity:0;transform:translateY(85%) rotate(8deg) scale(.9)}}
+/* tiêu đề mục: bật nhẹ */
+.rv-f{opacity:0;translate:0 14px;scale:.94;transform-origin:0 60%;transition:opacity .6s var(--soft),translate .8s var(--spring),scale .8s var(--spring)}
+.rv-f[data-in]{opacity:1;translate:0 0;scale:1}
+.eyebrow.rv::before{width:0;transition:width .7s .25s var(--spring)}
+.eyebrow.rv[data-in]::before{width:24px}
+.steps li.rv[data-in]::before{animation:numPop .7s calc(var(--i,0) * 70ms + .2s) var(--spring) both}
+@keyframes numPop{from{transform:scale(0) rotate(-120deg)}}
+.countup{display:inline-block;font-variant-numeric:tabular-nums}
+.countup.pop{animation:cPop .55s var(--spring)}
+@keyframes cPop{40%{transform:scale(1.12)}}
+
+/* ---------- Thanh đầu trang ---------- */
+.sp-bar{position:absolute;left:0;right:0;bottom:-3px;height:3px;border-radius:0 3px 3px 0;background:linear-gradient(90deg,var(--red-dark),var(--hi));transform-origin:0 50%;transform:scaleX(0);will-change:transform;pointer-events:none}
+html[data-scrolled] .site-head{box-shadow:0 1px 0 rgba(0,0,0,.1),0 10px 28px rgba(132,3,5,.3)}
+.site-head{transition:box-shadow .3s} /* nền giữ màu đặc: logo ảnh có nền đỏ liền, nền trong suốt sẽ lộ khung logo */
+.head-nav a{position:relative;transition:background .25s,transform .35s var(--spring)}
+.head-nav a:hover{transform:translateY(-1px)}
+.head-nav a::after{content:"";position:absolute;left:16px;right:16px;bottom:5px;height:2px;border-radius:2px;background:#fff;transform:scaleX(0);transition:transform .4s var(--spring)}
+.head-nav a:hover::after{transform:scaleX(1)}
+.brand .logo-img{transition:transform .45s var(--spring)}
+.brand:hover .logo-img{transform:scale(1.04)}
+
+/* ---------- Nút: nhún khi bấm, icon nhích lên, vệt sáng ---------- */
+.btn{position:relative;overflow:hidden;transition:background .2s,border-color .2s,color .2s,box-shadow .3s,transform .4s var(--spring),translate .35s var(--soft),scale .35s var(--spring)}
+.btn:hover:not(:disabled){transform:translateY(-2px)}
+.btn:active:not(:disabled){scale:.93;transition-duration:.2s,.2s,.2s,.3s,.4s,.35s,.12s}
+.btn .ic{transition:transform .35s var(--spring)}
+.btn:hover:not(:disabled) .ic{transform:translateY(-2px)}
+.btn-primary:hover:not(:disabled){box-shadow:0 10px 22px rgba(184,30,32,.3)}
+.btn-shine::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.4) 50%,transparent 65%);transform:translateX(-120%);pointer-events:none}
+.btn-shine:hover:not(:disabled)::after{transition:transform .8s var(--soft);transform:translateX(120%)}
+.hero-cta .btn-shine::after{animation:shine 5s 3s infinite}
+@keyframes shine{0%,72%{transform:translateX(-120%)}86%,100%{transform:translateX(120%)}}
+.chip{transition:border-color .15s,background .15s,color .15s,transform .35s var(--spring)}
+.chip:hover{transform:translateY(-2px)}
+.chip:active{transform:scale(.92)}
+.chip.on{animation:chipOn .45s var(--spring)}
+@keyframes chipOn{40%{transform:scale(1.08)}}
+
+/* ---------- Nền hero: đốm màu phát sáng aurora + hình hình học bay lơ lửng ---------- */
+.hero{overflow-x:clip}
+.hero::before{opacity:.6}
+.hero-bg{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+/* ---------- Vivid Gradient Mesh (Hòa sắc tươi sáng, đồng bộ nhận diện ấm áp Saigon Trade) ---------- */
+.vivid-mesh{
+  position:absolute;
+  inset:-20%;
+  width:140%;
+  height:140%;
+  overflow:hidden;
+  filter:blur(85px) saturate(125%);
+  -webkit-filter:blur(85px) saturate(125%);
+  pointer-events:none;
+}
+.mesh-node{
+  position:absolute;
+  border-radius:50%;
+  will-change:transform;
+}
+
+/* 1. M-Rose (Hồng cánh sen pastel Saigon Trade dịu nhẹ) */
+.mesh-node.m-rose{
+  width:920px;
+  height:920px;
+  left:-80px;
+  top:-120px;
+  opacity:.58;
+  background:radial-gradient(circle at 45% 45%,#fda4af 0%,#fecdd3 45%,rgba(254,205,211,0) 75%);
+  animation:meshFlow1 22s ease-in-out infinite alternate;
+}
+
+/* 2. M-Amber (Vàng mật ong champagne ấm áp, tươi tắn) */
+.mesh-node.m-amber{
+  width:900px;
+  height:900px;
+  right:-80px;
+  top:8%;
+  opacity:.65;
+  background:radial-gradient(circle at 50% 50%,#fde68a 0%,#fef3c7 45%,rgba(254,243,199,0) 75%);
+  animation:meshFlow2 26s ease-in-out infinite alternate;
+}
+
+/* 3. M-Peach (Cam đào san hô phớt nhẹ) */
+.mesh-node.m-peach{
+  width:880px;
+  height:880px;
+  left:8%;
+  bottom:-120px;
+  opacity:.55;
+  background:radial-gradient(circle at 50% 50%,#fed7aa 0%,#ffedd5 45%,rgba(255,237,213,0) 75%);
+  animation:meshFlow3 24s ease-in-out infinite alternate;
+}
+
+/* 4. M-Luminous (Hào quang ngọc trai trắng tinh khôi siêu sáng) */
+.mesh-node.m-luminous{
+  width:900px;
+  height:900px;
+  left:28%;
+  top:-140px;
+  opacity:.9;
+  background:radial-gradient(circle at 50% 50%,#ffffff 0%,#fff7ed 45%,rgba(255,247,237,0) 72%);
+  animation:meshFlow5 28s ease-in-out infinite alternate;
+}
+
+/* 5. M-Blush (Hồng phấn êm dịu, chuyển sắc mượt) */
+.mesh-node.m-blush{
+  width:850px;
+  height:850px;
+  right:6%;
+  bottom:-100px;
+  opacity:.52;
+  background:radial-gradient(circle at 50% 50%,#fbcfe8 0%,#fdf2f8 45%,rgba(253,242,248,0) 72%);
+  animation:meshFlow4 20s ease-in-out infinite alternate;
+}
+
+@keyframes meshFlow1{
+  0%{transform:translate3d(0,0,0) scale(1)}
+  50%{transform:translate3d(90px,60px,0) scale(1.1)}
+  100%{transform:translate3d(-50px,80px,0) scale(0.92)}
+}
+@keyframes meshFlow2{
+  0%{transform:translate3d(0,0,0) scale(1)}
+  50%{transform:translate3d(-100px,70px,0) scale(1.14)}
+  100%{transform:translate3d(70px,50px,0) scale(0.94)}
+}
+@keyframes meshFlow3{
+  0%{transform:translate3d(0,0,0) scale(1)}
+  50%{transform:translate3d(-80px,-60px,0) scale(0.9)}
+  100%{transform:translate3d(60px,-40px,0) scale(1.08)}
+}
+@keyframes meshFlow4{
+  0%{transform:translate3d(0,0,0) scale(1)}
+  50%{transform:translate3d(70px,-70px,0) scale(1.12)}
+  100%{transform:translate3d(-60px,-40px,0) scale(0.94)}
+}
+@keyframes meshFlow5{
+  0%{transform:translate3d(0,0,0) scale(1)}
+  50%{transform:translate3d(80px,-50px,0) scale(0.94)}
+  100%{transform:translate3d(-50px,-70px,0) scale(1.1)}
+}
+
+/* Lớp hạt nhung mịn (Velvety Film Grain Texture) */
+.grain-texture{
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  opacity:0.06;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+  mix-blend-mode:overlay;
+  z-index:1;
+}
+
+.fl{position:absolute;display:block;will-change:transform;animation:floaty 7s ease-in-out infinite alternate;animation-delay:calc(var(--d,0s) * -1)}
+.fl svg{display:block;width:100%;height:100%;overflow:visible}
+.fl-star{animation-name:floaty,twinkle;animation-duration:7s,2.6s}
+.fl-star svg{fill:#f59e0b}
+.fl-ring svg{fill:none;stroke:rgba(225,29,72,.35);stroke-width:2.5}
+.fl-dot svg{fill:var(--red);opacity:.75}
+.fl-plus svg{fill:none;stroke:rgba(225,29,72,.3);stroke-width:3;stroke-linecap:round}
+@keyframes floaty{0%{transform:translateY(0) rotate(-10deg)}100%{transform:translateY(-20px) rotate(12deg)}}
+@keyframes twinkle{0%,100%{opacity:1;scale:1}50%{opacity:.4;scale:.65}}
+
+/* ---------- Photo Stickers (Scrapbook & Liquid Glass) ---------- */
+.pst-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1}
+.pst-item{position:absolute;pointer-events:auto;cursor:pointer;will-change:transform;transition:transform .38s var(--spring),filter .3s}
+.pst-item:hover{transform:scale(1.14) rotate(var(--rot-hover, 6deg)) !important;filter:drop-shadow(0 14px 26px rgba(184,30,32,.22))}
+.pst-cam{width:112px;left:3.5%;top:24px;--rot:-6deg;--rot-hover:-2deg;animation:pstFloat 8s ease-in-out infinite alternate}
+.pst-pol{width:92px;right:2%;top:46px;--rot:8deg;--rot-hover:12deg;animation:pstFloat 7.5s ease-in-out infinite alternate -2s}
+.pst-film{width:108px;left:2%;bottom:54px;--rot:-10deg;--rot-hover:-4deg;animation:pstFloat 9s ease-in-out infinite alternate -4s}
+.pst-badge{width:82px;right:3.5%;bottom:44px;--rot:12deg;--rot-hover:18deg;animation:pstFloat 7s ease-in-out infinite alternate -1s}
+.pst-aperture{width:74px;left:43%;top:16px;--rot:15deg;--rot-hover:28deg;animation:pstSpinSlow 40s linear infinite}
+.pst-spk1{width:46px;left:27%;top:38px;animation:pstTwinkle 3.2s ease-in-out infinite}
+.pst-spk2{width:38px;right:23%;top:22px;animation:pstTwinkle 2.8s ease-in-out infinite 1.2s}
+.pst-spk3{width:42px;right:32%;bottom:56px;animation:pstTwinkle 3.6s ease-in-out infinite 2.1s}
+
+@keyframes pstFloat{
+  0%{transform:translate3d(0,0,0) rotate(var(--rot,0deg))}
+  50%{transform:translate3d(6px,-14px,0) rotate(calc(var(--rot,0deg) + 4deg))}
+  100%{transform:translate3d(-6px,8px,0) rotate(calc(var(--rot,0deg) - 3deg))}
+}
+@keyframes pstSpinSlow{
+  to{transform:rotate(360deg)}
+}
+@keyframes pstTwinkle{
+  0%,100%{opacity:.95;transform:scale(1)}
+  50%{opacity:.35;transform:scale(.72) rotate(25deg)}
+}
+@media(max-width:768px){
+  .pst-cam{width:72px;left:2%;top:12px}
+  .pst-pol{width:64px;right:2%;top:22px}
+  .pst-film{display:none}
+  .pst-badge{width:56px;right:2%;bottom:20px}
+  .pst-aperture{display:none}
+  .pst-spk2{display:none}
+}
+
+
+
+/* ---------- Chồng ảnh in ---------- */
+.stack-wrap{position:relative;display:flex;flex-direction:column;align-items:center;perspective:1200px;padding:26px 0 0;z-index:2}
+.stack-float{animation:bobble 6s ease-in-out infinite}
+@keyframes bobble{50%{transform:translateY(-10px)}}
+/* hộp chứa cố định --sw × --sh; mỗi tấm tự co giãn theo tỉ lệ ảnh --r cho vừa hộp (ảnh ngang → tấm ngang, ảnh đứng → tấm đứng).
+   --iw = bề rộng ảnh trong tấm: giới hạn bởi bề rộng hộp, hoặc bởi chiều cao hộp trừ viền + chú thích (76px) */
+.stack{--sw:min(480px,86vw);--sh:min(450px,92vw);position:relative;width:var(--sw);height:var(--sh);display:grid;place-items:center;transform-style:preserve-3d;will-change:transform;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.pc{--iw:min(calc(var(--sw) - 24px),calc((var(--sh) - 76px) * var(--r,1.3333)));grid-area:1/1;position:relative;width:calc(var(--iw) + 24px);margin:0;padding:12px 12px 0;display:flex;flex-direction:column;background:#fff;border-radius:14px;box-shadow:0 24px 48px -6px rgba(184,30,32,.18),0 8px 18px rgba(0,0,0,.08);border:1px solid rgba(255,255,255,.9);transition:transform .8s var(--spring),filter .8s,width .5s var(--soft);backface-visibility:hidden;user-select:none}
+.pc-img{position:relative;flex:none;width:100%;aspect-ratio:var(--r,1.3333);overflow:hidden;border-radius:8px;background:var(--slate)}
+.pc-img img{display:block;width:100%;height:100%;object-fit:cover}
+.pc-img::after{content:"";position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.28),transparent 45%);opacity:0;transition:opacity .4s;pointer-events:none}
+.pc.k0 .pc-img::after{opacity:1}
+.pc-ph{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:radial-gradient(circle at 78% 12%,rgba(184,30,32,.55),transparent 58%),linear-gradient(160deg,#3a4a5c,var(--slate-deep))}
+.pc-ph span{font-size:clamp(56px,9vw,88px);line-height:1;font-weight:800;color:transparent;-webkit-text-stroke:1.5px rgba(255,255,255,.92)}
+.pc-ph small{font-size:11px;font-weight:700;letter-spacing:.34em;color:rgba(255,255,255,.6)}
+.pc figcaption{display:flex;align-items:center;gap:10px;padding:10px 4px 14px;color:var(--ink);min-width:0}
+.pc-t{display:flex;flex:1;flex-direction:column;min-width:0}
+.pc-link{flex:none;padding:6px 12px;border-radius:8px;background:var(--red-soft);color:var(--red);font-size:12px;font-weight:700;text-decoration:none;transition:background .2s,transform .2s}
+.pc-link:hover{background:#f6dcdc;transform:translateY(-1px)}
+.pc:not(.k0) .pc-link{visibility:hidden}
+/* tấm phía sau có thể to hơn tấm trước (khác tỉ lệ ảnh) → ẩn chú thích cho gọn */
+.pc figcaption{transition:opacity .4s}
+.pc:not(.k0) figcaption{opacity:0}
+.pc figcaption b{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc figcaption small{font-size:12px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* băng dính trong suốt giữ ảnh */
+.tape{position:absolute;left:50%;top:-10px;z-index:2;width:84px;height:22px;translate:-50% 0;rotate:-3deg;border-radius:2px;background:rgba(255,255,255,.62);box-shadow:0 1px 4px rgba(0,0,0,.16)}
+.pc:nth-child(2) .tape{rotate:4deg;left:36%}
+.pc:nth-child(3) .tape{rotate:-5deg;left:62%}
+.pc:nth-child(4) .tape{rotate:2deg}
+.pc.k0{transform:translateZ(40px) rotate(-2.5deg)}
+.pc.k1{transform:translate3d(26px,-14px,0) rotate(5deg);filter:brightness(.92)}
+.pc.k2{transform:translate3d(-30px,10px,-40px) rotate(-7deg);filter:brightness(.84)}
+.pc.k3{transform:translate3d(34px,18px,-80px) rotate(9deg);filter:brightness(.76)}
+.pc.k4{transform:translate3d(-38px,22px,-120px) rotate(-11deg);filter:brightness(.68)}
+.stack:hover .pc.k0{transform:translateZ(56px) rotate(-1deg) scale(1.03)}
+.pc.leave{animation:pcLeave .5s var(--ease-io) forwards}
+@keyframes pcLeave{30%{transform:translate3d(0,-28px,60px) rotate(-6deg) scale(1.04)}100%{transform:translate3d(115%,-30%,80px) rotate(28deg) scale(.9);opacity:0}}
+.pc.ret{animation:pcRet .6s var(--spring) both}
+@keyframes pcRet{from{opacity:0;scale:.82}}
+/* khung ngắm + khung lấy nét + REC */
+/* khung ngắm + màn trập ôm tấm trên cùng (cách 20px mỗi bên), đổi cỡ mượt khi chuyển sang ảnh khác tỉ lệ */
+.vf,.shutter{--iw0:min(calc(var(--sw) - 24px),calc((var(--sh) - 76px) * var(--r0,1.3333)));position:absolute;left:50%;top:50%;width:calc(var(--iw0) + 64px);height:calc(var(--iw0) / var(--r0,1.3333) + 116px);transition:width .6s var(--spring),height .6s var(--spring);pointer-events:none}
+.vf{transform:translate(-50%,-50%) translateZ(70px)}
+.vf i{position:absolute;width:30px;height:30px;border:3px solid rgba(255,255,255,.9);filter:drop-shadow(0 2px 5px rgba(0,0,0,.2))}
+.vf i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0;border-top-left-radius:8px}
+.vf i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0;border-top-right-radius:8px}
+.vf i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0;border-bottom-left-radius:8px}
+.vf i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0;border-bottom-right-radius:8px}
+.vf .af{position:absolute;left:50%;top:44%;width:30%;aspect-ratio:1;translate:-50% -50%;border:1.5px solid rgba(255,255,255,.9);border-radius:12px;opacity:0}
+.stack.focus .vf .af{animation:af 1.3s .2s var(--soft) both}
+.stack.shoot .vf .af{animation:af .7s var(--soft) both}
+/* màn trập: hai nửa đóng lại rồi mở ra + chớp trắng, chỉ dùng transform / opacity */
+.shutter{transform:translate(-50%,-50%) translateZ(76px);overflow:hidden;border-radius:6px}
+.shutter::before,.shutter::after{content:"";position:absolute;z-index:1;left:0;right:0;height:50.5%;background:#0e1319;transform:scaleY(0)}
+.shutter::before{top:0;transform-origin:50% 0}
+.shutter::after{bottom:0;transform-origin:50% 100%}
+.shutter i{position:absolute;inset:0;background:#fff;opacity:0} /* chớp nằm dưới hai tấm màn: chỉ thấy khi màn mở ra */
+.stack.shoot .shutter::before,.stack.shoot .shutter::after{animation:shut .44s var(--ease-io)}
+.stack.shoot .shutter i{animation:shutFlash .5s ease-out .19s}
+@keyframes shut{0%,100%{transform:scaleY(0)}42%,55%{transform:scaleY(1)}}
+@keyframes shutFlash{0%{opacity:.55}100%{opacity:0}}
+.stack-dots{display:flex;gap:8px;margin-top:32px}
+.stack-dots button{width:9px;height:9px;padding:0;border:0;border-radius:99px;background:rgba(184,30,32,.2);cursor:pointer;transition:width .45s var(--spring),background .3s}
+.stack-dots button:hover{background:rgba(184,30,32,.5)}
+.stack-dots button.on{width:26px;background:var(--red)}
+@keyframes af{0%{opacity:0;scale:1.7}35%{opacity:1;scale:1}55%{opacity:.2}70%{opacity:1}100%{opacity:0;scale:1}}
+.rec{position:absolute;left:32px;top:12px;display:inline-flex;align-items:center;gap:7px;padding:5px 12px;border-radius:99px;background:rgba(18,22,27,.82);color:#fff;font-size:11.5px;font-weight:700;letter-spacing:.12em;font-variant-numeric:tabular-nums;box-shadow:0 4px 12px rgba(0,0,0,.15)}
+.rec b{width:8px;height:8px;border-radius:50%;background:var(--hi);animation:blink 1.2s steps(2) infinite}
+.rec span{font-weight:500;opacity:.8}
+@keyframes blink{50%{opacity:0}}
+.stack-hint{display:inline-flex;align-items:center;gap:8px;margin:16px 0 0;padding:7px 16px;border-radius:99px;background:rgba(255,255,255,.76);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.92);font-size:12.5px;letter-spacing:.03em;color:#475569;box-shadow:0 4px 14px rgba(0,0,0,.03),inset 0 1px 1px #fff}
+.stack-hint::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--hi);animation:blink2 1.6s ease-in-out infinite}
+@keyframes blink2{50%{opacity:.3}}
+
+/* ---------- Băng chữ chạy (Liquid Glass Ribbon đồng bộ nhận diện Saigon Trade) ---------- */
+.marquee{position:relative;margin-top:4px;padding:18px 0 26px;background:rgba(255,255,255,.68);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border-top:1px solid rgba(255,255,255,.9);border-bottom:1px solid rgba(0,0,0,.04);overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
+.mq-track{display:flex;width:max-content;will-change:transform;animation:mq 55s linear infinite}
+.mq-row{display:flex;align-items:center;flex:none}
+.mq-row span{display:inline-flex;align-items:center;font-size:clamp(22px,3vw,34px);font-weight:800;letter-spacing:.03em;text-transform:uppercase;white-space:nowrap;color:var(--ink)}
+.mq-row span.o{color:transparent;-webkit-text-stroke:1.3px rgba(184,30,32,.55);text-shadow:none}
+.mq-row span::after{content:"✦";display:inline-block;margin:0 28px;font-size:.6em;color:var(--red);-webkit-text-stroke:0;text-shadow:0 0 10px rgba(184,30,32,.3)}
+@keyframes mq{to{transform:translateX(-50%)}}
+
+/* ---------- Thẻ sự kiện: nhấc lên, vệt sáng theo chuột ---------- */
+.ev-card{position:relative}
+a.ev-card:hover{transform:translateY(-6px);box-shadow:0 18px 40px rgba(184,30,32,.12),var(--sh-2)}
+.ev-card::after{content:"";position:absolute;inset:0;border-radius:inherit;background:radial-gradient(420px circle at var(--gx,50%) var(--gy,0%),rgba(255,255,255,.22),transparent 45%);opacity:0;transition:opacity .3s;pointer-events:none;z-index:3}
+.ev-card[data-tilt]::after{opacity:1}
+.ev-cover img{transition:transform .7s var(--soft)}
+a.ev-card:hover .ev-cover img{transform:scale(1.06)}
+.ev-cover::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.3) 48%,transparent 62%);transform:translateX(-110%);pointer-events:none}
+a.ev-card:hover .ev-cover::after{transition:transform 1s var(--soft);transform:translateX(110%)}
+.ev-cover .badges{z-index:2}
+.ev-ph .big,.ev-ph .txt{transition:transform .6s var(--spring)}
+a.ev-card:hover .ev-ph .big,a.ev-card:hover .ev-ph .txt{transform:scale(1.08)}
+.ev-foot .go{transition:transform .4s var(--spring)}
+a.ev-card:hover .go{transform:translateX(6px)}
+
+/* ---------- Album: ảnh nhấc lên khi rê, lightbox nảy ---------- */
+.tile img,.tile video{transition:transform .7s var(--soft)}
+.tile:hover{transform:translateY(-4px)}
+.tile:hover img,.tile:hover video{transform:scale(1.05)}
+.lb:not([hidden]){animation:lbFade .3s ease}
+@keyframes lbFade{from{opacity:0}}
+.lb-b,.lb-nav{transition:background .2s,transform .35s var(--spring)}
+.lb-b:hover,.lb-nav:hover{transform:scale(1.1)}
+
+/* ---------- Tải ảnh: ô thả bồng bềnh, ảnh chọn nảy vào ---------- */
+.drop{transition:border-color .2s,background .2s,transform .35s var(--spring)}
+.drop-ic{animation:bob 2.4s ease-in-out infinite}
+.drop.on{transform:scale(1.015);border-color:var(--red);background:var(--red-soft)}
+.drop.on .drop-ic{animation:hop .5s var(--spring) infinite alternate}
+@keyframes bob{50%{transform:translateY(-5px)}}
+@keyframes hop{to{transform:translateY(-8px) scale(1.08)}}
+.up-item{animation:popIn .5s var(--spring) both}
+.up-badge{animation:popIn .45s var(--spring) both}
+@keyframes popIn{from{opacity:0;transform:scale(.6)}}
+.form-ok{animation:popIn .55s var(--spring) both}
+.empty-ic{animation:bob 2.6s ease-in-out infinite}
+
+/* ---------- Hộp thoại, thông báo nảy ---------- */
+.modal[open]{animation:pop .5s var(--spring)}
+@keyframes pop{from{opacity:0;transform:translateY(18px) scale(.94)}}
+.toast{transition:opacity .3s,transform .55s var(--spring)}
+
+/* ---------- Chữ chìm trang trí ---------- */
+#su-kien,.section.alt{position:relative;overflow-x:clip}
+#su-kien::before,.section.alt::before{position:absolute;top:28px;font-size:clamp(80px,13vw,190px);line-height:1;font-weight:800;letter-spacing:.02em;white-space:nowrap;color:transparent;-webkit-text-stroke:1px rgba(184,30,32,.09);pointer-events:none}
+#su-kien::before{content:"SECC";right:-1vw}
+.section.alt::before{content:"SAIGON TRADE";left:-1vw;top:auto;bottom:18px}
+#su-kien>.wrap,.section.alt>.wrap{position:relative}
+
+/* ---------- Chớp sáng, hạt bay, gợn khi bấm ---------- */
+.fx-flash{position:fixed;inset:0;z-index:1001;background:#fff;opacity:0;pointer-events:none}
+.fx-flash.go{animation:flash .5s ease-out}
+@keyframes flash{0%{opacity:.6}100%{opacity:0}}
+.fx-confetti{position:fixed;inset:0;width:100vw;height:100vh;z-index:1002;pointer-events:none}
+.fx-ripple{position:fixed;z-index:1003;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;border:2px solid rgba(184,30,32,.5);pointer-events:none;animation:rip .6s var(--soft) forwards}
+@keyframes rip{from{transform:scale(.4);opacity:.95}to{transform:scale(3.4);opacity:0}}
+
+/* ---------- Con trỏ chấm mềm ---------- */
+.cursor{position:fixed;left:0;top:0;z-index:999;width:0;height:0;pointer-events:none;opacity:0;transition:opacity .3s}
+.cursor.on{opacity:1}
+.cursor b{position:absolute;left:-13px;top:-13px;width:26px;height:26px;border-radius:50%;border:2px solid rgba(184,30,32,.5);background:rgba(184,30,32,.06);box-shadow:0 0 0 1px rgba(255,255,255,.45);transition:transform .4s var(--spring),background .3s,border-color .3s}
+.cursor.lock b{transform:scale(1.7);background:rgba(184,30,32,.1);border-color:rgba(184,30,32,.3)}
+.cursor.press b{transform:scale(.72)}
+.cursor.lock.press b{transform:scale(1.35)}
+
+/* ---------- Màn đỏ: intro + chuyển trang (mở ra kiểu ống kính) ---------- */
+@property --hole{syntax:'<length>';inherits:false;initial-value:0px}
+.curtain{position:fixed;inset:0;z-index:1000;pointer-events:none}
+.curtain.intro,.curtain.in,.curtain.enter{pointer-events:auto}
+.curtain.intro{cursor:pointer}
+.cv-front{position:absolute;inset:0;display:grid;place-items:center;color:#fff;background:radial-gradient(900px 560px at 72% -10%,#d42b2e,transparent 62%),radial-gradient(700px 500px at 8% 110%,rgba(132,3,5,.55),transparent 60%),var(--red)}
+.cv-in{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 20px}
+.cv-logo{position:relative;width:clamp(120px,15vw,180px);height:clamp(120px,15vw,180px)}
+/* logo chỉ nảy ở intro và lúc rời trang; trang mới (enter / out) giữ logo đứng yên đúng như khung cuối trang trước */
+.curtain.intro .cv-logo{animation:logoPop .8s var(--spring) both}
+.curtain.in .cv-logo{animation:logoPop .45s var(--spring) both}
+@keyframes logoPop{from{scale:0;rotate:-25deg}}
+.cv-mark{display:block;width:100%;height:100%}
+.cv-mark path{fill:none;stroke:#fff;stroke-width:7;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:0}
+.curtain.intro .cv-mark path{animation:draw .7s .15s var(--soft) both}
+.curtain.intro .cv-mark path+path{animation-delay:.35s}
+/* rời trang: vẽ nhanh, xong ở ~0,56 giây (Effects.jsx chuyển trang lúc 0,64 giây) */
+.curtain.in .cv-mark path{animation:draw .34s .1s var(--soft) both}
+.curtain.in .cv-mark path+path{animation-delay:.22s}
+@keyframes draw{from{stroke-dashoffset:1}}
+.sp{position:absolute;width:17%;height:17%;background:#fff;clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%);animation:spark .9s var(--spring) both,twinkle 1.6s 1.4s ease-in-out infinite}
+.sp.s1{left:-24%;top:-7%;animation-delay:.45s,1.4s}
+.sp.s2{right:-24%;top:9%;width:13%;height:13%;background:rgba(255,255,255,.7);animation-delay:.6s,1.7s}
+.sp.s3,.sp.s4{display:none}
+@keyframes spark{0%{scale:0;rotate:-90deg;opacity:0}100%{scale:1;rotate:0deg;opacity:1}}
+.curtain:not(.full) .sp{display:none} /* tia lấp lánh chỉ có ở intro */
+.cv-word{margin-top:22px;padding-left:.2em;font-size:clamp(26px,4.4vw,40px);font-weight:300;letter-spacing:.2em;white-space:nowrap}
+.cv-word span{display:inline-block;animation:letter .6s var(--spring) both;animation-delay:calc(var(--i,0) * 38ms + .4s)}
+@keyframes letter{from{opacity:0;transform:translateY(26px) scale(.5) rotate(-14deg)}}
+.cv-sub{margin-top:10px;font-size:12px;font-weight:600;letter-spacing:.3em;text-transform:uppercase;opacity:.82;animation:fadeUp .7s 1s var(--soft) both}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}}
+.cv-dots{display:flex;gap:7px;margin-top:26px}
+.cv-dots i{width:8px;height:8px;border-radius:50%;background:#fff;animation:dotHop .5s ease-in-out infinite alternate}
+.cv-dots i:nth-child(2){animation-delay:.15s}
+.cv-dots i:nth-child(3){animation-delay:.3s}
+@keyframes dotHop{from{transform:translateY(0);opacity:.45}to{transform:translateY(-9px);opacity:1}}
+.cv-skip{margin-top:16px;font-size:12px;opacity:.6;animation:fadeUp .6s 1.1s both}
+/* mở ra: lỗ tròn rộng dần từ giữa (trình duyệt chưa hỗ trợ @property thì mờ dần) */
+.curtain.out .cv-front{-webkit-mask:radial-gradient(circle at 50% 50%,transparent var(--hole),#000 calc(var(--hole) + 1px));mask:radial-gradient(circle at 50% 50%,transparent var(--hole),#000 calc(var(--hole) + 1px));animation:iris .8s var(--soft) forwards}
+@keyframes iris{0%{--hole:0px}85%{opacity:1}100%{--hole:120vmax;opacity:0}}
+.curtain.out .cv-in{animation:cvOut .3s ease forwards}
+@keyframes cvOut{to{opacity:0;scale:1.2}}
+/* chuyển trang: vòng đỏ lan ra từ chỗ bấm */
+.curtain.in .cv-front{animation:grow .5s var(--soft) both}
+@keyframes grow{from{clip-path:circle(0 at var(--cx,50%) var(--cy,50%))}to{clip-path:circle(150vmax at var(--cx,50%) var(--cy,50%))}}
+
+/* ---------- Tiết kiệm: tạm dừng khi khuất màn hình, chế độ nhẹ ---------- */
+.hero[data-off] .fl,.hero[data-off] .mq-track,.hero[data-off] .stack-float,.hero[data-off] .rec b,
+.hero[data-off] .stack-hint::before,.hero[data-off] .btn-shine::after,
+.tk[data-off] .tk-top i,.tk[data-off] .tk-left small i{animation-play-state:paused}
+/* chế độ nhẹ: giữ .blob vì chạy bằng GPU transform rất nhẹ */
+.fx-lite .mq-track,.fx-lite .stack-float,.fx-lite .hero-cta .btn-shine::after,.fx-lite .drop-ic,.fx-lite .empty-ic,.fx-lite .stack-hint::before,
+.fx-lite .tk-top i,.fx-lite .tk-left small i,.fx-lite .al-frames i{animation:none!important}
+.fx-lite .fl,.fx-lite .ev-card::after,.fx-lite .cvb-st{display:none}
+.fx-lite .tile.rv{rotate:none;scale:none}
+
+/* ---------- Màn hình nhỏ ---------- */
+@media (max-width:980px){
+  .hero-side{display:flex;justify-content:center;padding-top:8px}
+}
+@media (max-width:640px){
+  .stack{--sw:min(340px,86vw);--sh:min(330px,88vw)}
+  .vf i{width:22px;height:22px}
+  .mq-row span{font-size:20px}
+  .mq-row span::after{margin:0 18px}
+  #su-kien::before,.section.alt::before{display:none}
+  .fl-plus,.fl-ring{display:none}
+}

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <!-- control panel buttons of the album kanban (rendered inside KanbanController, see media_kanban.js).
+         While uploading, the button stays compact and the details go to a floating card (bottom right),
+         so the control panel / breadcrumb layout does not move. -->
+    <t t-name="sgt_album_web.MediaKanban.Buttons">
+        <t t-if="sgtEventId">
+            <button type="button" class="btn btn-primary text-nowrap" t-att-disabled="sgtUp.busy" t-on-click="() => this.sgtPick()">
+                <i t-attf-class="fa {{ sgtUp.busy ? 'fa-circle-o-notch fa-spin' : 'fa-upload' }} me-1"/>
+                <t t-if="sgtUp.busy">Uploading <t t-esc="sgtPct"/>%</t>
+                <t t-else="">Upload Photos / Videos</t>
+            </button>
+            <div t-if="sgtUp.busy" class="o_sgt_upload_card shadow bg-body" role="status" aria-live="polite">
+                <div class="d-flex align-items-center justify-content-between gap-2">
+                    <strong class="text-truncate">
+                        <i class="fa fa-cloud-upload me-2"/>Uploading <t t-esc="sgtUp.done"/> / <t t-esc="sgtUp.total"/> files
+                    </strong>
+                    <span class="fw-bold"><t t-esc="sgtPct"/>%</span>
+                </div>
+                <div class="text-muted small text-truncate" t-att-title="sgtUp.current"><t t-esc="sgtUp.current"/></div>
+                <div class="progress" role="progressbar" t-att-aria-valuenow="sgtPct" aria-valuemin="0" aria-valuemax="100">
+                    <div class="progress-bar" t-attf-style="width: {{ sgtPct }}%"/>
+                </div>
+                <div class="text-muted small"><t t-esc="sgtInfo"/></div>
+                <div class="text-muted small fst-italic">Keep this page open until the upload finishes.</div>
+            </div>
+        </t>
+    </t>
+</templates>

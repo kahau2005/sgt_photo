@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Access rights for the event photo album (Odoo 19: groups are attached to a res.groups.privilege so they show in the user's access rights) -->
+<odoo>
+    <record id="module_category_sgt_album_web" model="ir.module.category">
+        <field name="name">SGT Album Web</field>
+        <field name="sequence">36</field>
+    </record>
+
+    <record id="privilege_sgt_album_web" model="res.groups.privilege">
+        <field name="name">SGT Album Web Access</field>
+        <field name="sequence">36</field>
+        <field name="category_id" ref="module_category_sgt_album_web"/>
+        <field name="description">Access to the Saigon Trade event photo album (SECC).</field>
+    </record>
+
+    <!-- User: view the album, upload photos / videos, edit their own uploads -->
+    <record id="group_sgt_album_web_user" model="res.groups">
+        <field name="name">User</field>
+        <field name="sequence">10</field>
+        <field name="privilege_id" ref="privilege_sgt_album_web"/>
+        <field name="comment">Sign in to the photo album with an Odoo account, upload photos / videos to event visits and edit their own uploads.</field>
+    </record>
+
+    <!-- Default rights: every internal user is an album User (Internal User implies SGT Album Web › User),
+         so all staff can sign in to the web album and upload; Administrator is still granted user by user -->
+    <record id="base.group_user" model="res.groups">
+        <field name="implied_ids" eval="[Command.link(ref('group_sgt_album_web_user'))]"/>
+    </record>
+
+    <!-- Administrator: also manage visits, events and halls; edit and delete any photo / video -->
+    <record id="group_sgt_album_web_admin" model="res.groups">
+        <field name="name">Administrator</field>
+        <field name="sequence">20</field>
+        <field name="privilege_id" ref="privilege_sgt_album_web"/>
+        <field name="implied_ids" eval="[Command.link(ref('group_sgt_album_web_user'))]"/>
+        <field name="comment">Manage event visits, events and halls (create, edit, delete); edit and delete any photo / video.</field>
+    </record>
+
+    <!-- First install only (noupdate): grant Administrator to the Odoo administrator and the web's technical account.
+         Later module upgrades do not overwrite the user list maintained in Odoo. -->
+    <data noupdate="1">
+        <record id="group_sgt_album_web_admin" model="res.groups">
+            <field name="user_ids" search="['|', ('id', '=', ref('base.user_admin')), ('login', '=', 'albumweb@saigontrade.vn')]"/>
+        </record>
+    </data>
+</odoo>
