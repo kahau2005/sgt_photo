@@ -33,6 +33,51 @@ import {
 
 // Danh mục Sticker chia theo nhóm trực quan
 const STICKER_CATEGORIES = {
+  interactive: {
+    name: "Tương tác",
+    items: [
+      {
+        type: "emoji",
+        emoji: "🌻",
+        name: "Hoa vui khi cười",
+        anchor: "cheeks",
+        scale: 0.9,
+        rotation: 0,
+        opacity: 1,
+        reaction: { ...SMILE_BOUNCE, sensitivity: 0.75, effect: "pulse" },
+      },
+      {
+        type: "emoji",
+        emoji: "🔥",
+        name: "Bùng cháy khi há miệng",
+        anchor: "head",
+        scale: 1.3,
+        rotation: 0,
+        opacity: 1,
+        reaction: { ...SMILE_BOUNCE, trigger: "mouthOpen", sensitivity: 0.75, effect: "pulse" },
+      },
+      {
+        type: "emoji",
+        emoji: "🫧",
+        name: "Bong bóng khi há miệng",
+        anchor: "chin",
+        scale: 1.1,
+        rotation: 0,
+        opacity: 0.95,
+        reaction: { ...SMILE_BOUNCE, trigger: "mouthOpen", sensitivity: 0.75, effect: "float" },
+      },
+      {
+        type: "emoji",
+        emoji: "🌟",
+        name: "Sao lóe khi nháy mắt",
+        anchor: "leftEye",
+        scale: 0.8,
+        rotation: 0,
+        opacity: 1,
+        reaction: { ...SMILE_BOUNCE, trigger: "wink", sensitivity: 0.75, effect: "twinkle" },
+      },
+    ],
+  },
   sgt: {
     name: "Saigon Trade",
     items: [
@@ -1542,6 +1587,8 @@ export default function FilterStudio() {
                             >
                               <option value="bounce">Nảy nhẹ</option>
                               <option value="float">Bay lên rồi mờ dần</option>
+                              <option value="pulse">Phóng to hai nhịp</option>
+                              <option value="twinkle">Lóe sáng ba nhịp</option>
                             </select>
                           </label>
                           <label>

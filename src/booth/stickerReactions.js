@@ -17,7 +17,7 @@ export function normalizeReaction(value) {
     !value ||
     value.version !== 1 ||
     !["smile", "mouthOpen", "wink"].includes(value.trigger) ||
-    !["bounce", "float"].includes(value.effect)
+    !["bounce", "float", "pulse", "twinkle"].includes(value.effect)
   )
     return null;
   const sensitivity = value.sensitivity ?? 0.5;
@@ -226,7 +226,17 @@ export function expressionScores(categories) {
 
 export function reactionAt(effect, startedAt, now) {
   if (effect === "bounce") return bounceAt(startedAt, now);
+  if (!["float", "pulse", "twinkle"].includes(effect)) return null;
   const t = (now - startedAt) / 1000;
   if (t <= 0 || t >= 1) return null;
+  // Hai nhịp phóng to liên tiếp, trở về kích thước gốc ở cuối hiệu ứng.
+  if (effect === "pulse") {
+    return { scale: 1 + 0.4 * Math.sin(2 * Math.PI * t) ** 2, lift: 0 };
+  }
+  // Nhấp nháy ba nhịp, giữ độ sáng tối thiểu để sticker không biến mất đột ngột.
+  if (effect === "twinkle") {
+    const flash = Math.sin(3 * Math.PI * t) ** 2;
+    return { scale: 1 + 0.2 * flash, lift: 0, opacity: 1 - 0.75 * flash };
+  }
   return { scale: 1 + 0.15 * t, lift: 0.65 * t, opacity: 1 - t };
 }
