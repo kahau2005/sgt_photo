@@ -1,7 +1,7 @@
 {
   "name": "saigontrade-secc-photos",
-  "private": true,
   "version": "1.0.0",
+  "private": true,
   "description": "Saigon Trade · Thư viện ảnh nhân sự tham gia sự kiện tại SECC (React + Vite, API Express)",
   "type": "module",
   "scripts": {

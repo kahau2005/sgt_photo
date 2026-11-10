@@ -1,68 +1,68 @@
 // album kanban: square-ish thumbnails, video cards show their first frame with a play badge
 .o_sgt_album_kanban {
-    .o_sgt_thumb {
-        position: relative;
-        height: 180px;
-        overflow: hidden;
-        background: #1a222b;
+  .o_sgt_thumb {
+    position: relative;
+    height: 180px;
+    overflow: hidden;
+    background: #1a222b;
+  }
+  .o_sgt_video video {
+    display: block;
+    pointer-events: none;
+  }
+  .o_sgt_play {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    display: grid;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    margin: -23px 0 0 -23px;
+    border-radius: 50%;
+    background: rgba(184, 30, 32, 0.92);
+    color: #fff;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    .fa {
+      margin-left: 3px;
     }
-    .o_sgt_video video {
-        display: block;
-        pointer-events: none;
-    }
-    .o_sgt_play {
-        position: absolute;
-        left: 50%;
-        top: 50%;
-        display: grid;
-        place-items: center;
-        width: 46px;
-        height: 46px;
-        margin: -23px 0 0 -23px;
-        border-radius: 50%;
-        background: rgba(184, 30, 32, 0.92);
-        color: #fff;
-        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
-        .fa {
-            margin-left: 3px;
-        }
-    }
+  }
 }
 // floating upload progress card (bottom right), outside the control panel flow
 .o_sgt_upload_card {
-    position: fixed;
-    right: 16px;
-    bottom: 16px;
-    z-index: 1060;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    width: 340px;
-    max-width: calc(100vw - 32px);
-    padding: 14px 16px;
-    border-radius: 10px;
-    border-left: 4px solid #b81e20;
-    animation: o_sgt_card_in 0.35s ease-out;
-    .fa-cloud-upload {
-        color: #b81e20;
-    }
-    .progress {
-        height: 8px;
-    }
-    .progress-bar {
-        background-color: #b81e20;
-        transition: width 0.3s;
-    }
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1060;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+  padding: 14px 16px;
+  border-radius: 10px;
+  border-left: 4px solid #b81e20;
+  animation: o_sgt_card_in 0.35s ease-out;
+  .fa-cloud-upload {
+    color: #b81e20;
+  }
+  .progress {
+    height: 8px;
+  }
+  .progress-bar {
+    background-color: #b81e20;
+    transition: width 0.3s;
+  }
 }
 @keyframes o_sgt_card_in {
-    from {
-        opacity: 0;
-        transform: translateY(16px);
-    }
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
 }
 @media (max-width: 575.98px) {
-    .o_sgt_upload_card {
-        left: 16px;
-        width: auto;
-    }
+  .o_sgt_upload_card {
+    left: 16px;
+    width: auto;
+  }
 }

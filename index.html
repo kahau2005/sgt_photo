@@ -1,23 +1,55 @@
 <!doctype html>
 <html lang="vi">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#b81e20">
-<!-- Chuyển trang: nếu đến từ hiệu ứng chuyển trang thì phủ màn đỏ + logo ngay khung hình đầu tiên (trước khi JS tải xong),
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#b81e20" />
+    <!-- Chuyển trang: nếu đến từ hiệu ứng chuyển trang thì phủ màn đỏ + logo ngay khung hình đầu tiên (trước khi JS tải xong),
      giống khung cuối của trang trước → không chớp trắng. src/ui/Effects.jsx gỡ lớp này khi màn che React đã hiện. -->
-<script>try{if(sessionStorage.getItem('st_nav'))document.documentElement.classList.add('cv-pre')}catch(e){}</script>
-<style>html.cv-pre::after{content:"";position:fixed;inset:0;z-index:2000;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='16 16 68 68'%3E%3Cpath d='M45 26 24 45H76M24 55H76L55 74' fill='none' stroke='%23fff' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/clamp(120px,15vw,180px) no-repeat,radial-gradient(900px 560px at 72% -10%,#d42b2e,transparent 62%),radial-gradient(700px 500px at 8% 110%,rgba(132,3,5,.55),transparent 60%),#b81e20;animation:cvPreHide 0s 4s forwards}@keyframes cvPreHide{to{visibility:hidden}}</style>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='6' fill='%23b81e20'/%3E%3Cpath d='M18 10.5 9.5 18H30.5M9.5 21.5H30.5L22 29.5' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-<title>Saigon Trade · Thư viện ảnh sự kiện SECC</title>
-<meta name="description" content="Thư viện ảnh nội bộ của Saigon Trade: hình ảnh nhân sự tham gia hội chợ, triển lãm và hội nghị tại Trung tâm Hội chợ và Triển lãm Sài Gòn (SECC).">
-</head>
-<body>
-<div id="root"></div>
-<script type="module" src="/src/home/main.jsx"></script>
-</body>
+    <script>
+      try {
+        if (sessionStorage.getItem("st_nav")) document.documentElement.classList.add("cv-pre");
+      } catch (e) {}
+    </script>
+    <style>
+      html.cv-pre::after {
+        content: "";
+        position: fixed;
+        inset: 0;
+        z-index: 2000;
+        background:
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='16 16 68 68'%3E%3Cpath d='M45 26 24 45H76M24 55H76L55 74' fill='none' stroke='%23fff' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+            center/clamp(120px, 15vw, 180px) no-repeat,
+          radial-gradient(900px 560px at 72% -10%, #d42b2e, transparent 62%),
+          radial-gradient(700px 500px at 8% 110%, rgba(132, 3, 5, 0.55), transparent 60%),
+          #b81e20;
+        animation: cvPreHide 0s 4s forwards;
+      }
+      @keyframes cvPreHide {
+        to {
+          visibility: hidden;
+        }
+      }
+    </style>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='6' fill='%23b81e20'/%3E%3Cpath d='M18 10.5 9.5 18H30.5M9.5 21.5H30.5L22 29.5' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <title>Saigon Trade · Thư viện ảnh sự kiện SECC</title>
+    <meta
+      name="description"
+      content="Thư viện ảnh nội bộ của Saigon Trade: hình ảnh nhân sự tham gia hội chợ, triển lãm và hội nghị tại Trung tâm Hội chợ và Triển lãm Sài Gòn (SECC)."
+    />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/home/main.jsx"></script>
+  </body>
 </html>

@@ -5,10 +5,10 @@
    - Ảnh lớn (> 8 MB hoặc > maxDim) tự động được thu nhỏ trước khi tải lên để không vượt giới hạn 10 MB của gói Cloudinary.
    - Video lớn (> 20 MB) tự động tải lên theo từng phần (Chunked Upload 20 MB).
    - Giữ tương thích ngược với các bản ghi cũ lưu trong Odoo filestore (/media/odoo/...). */
-import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
-import { join } from 'node:path';
-import { Readable } from 'node:stream';
-import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from "node:fs";
+import { join } from "node:path";
+import { Readable } from "node:stream";
+import { createHash, randomUUID } from "node:crypto";
 
 const TTL = 30 * 1000;
 const CLD_TTL = 60 * 1000;
@@ -17,107 +17,154 @@ const IMG_MAX_BYTES = 8 * 1024 * 1024;
 
 /* loại ảnh → model + các trường được phép đọc qua /media/odoo (tương thích ngược bản ghi cũ) */
 export const KINDS = {
-  event: { model: 'sgt.album.event', fields: ['cover_image', 'cover_image_900', 'group_photo', 'group_photo_900'] },
-  item: { model: 'sgt.album.event.item', fields: ['poster', 'poster_900'] },
-  media: { model: 'sgt.album.media', fields: ['image', 'image_800'] },
+  event: {
+    model: "sgt.album.event",
+    fields: ["cover_image", "cover_image_900", "group_photo", "group_photo_900"],
+  },
+  item: { model: "sgt.album.event.item", fields: ["poster", "poster_900"] },
+  media: { model: "sgt.album.media", fields: ["image", "image_800"] },
 };
-const pad = n => String(n).padStart(2, '0');
+const pad = (n) => String(n).padStart(2, "0");
 /** 8.5 → '08:30'; 0 / trống → '' */
-const hhmm = f => (f ? pad(Math.floor(f)) + ':' + pad(Math.round((f % 1) * 60) % 60) : '');
+const hhmm = (f) => (f ? pad(Math.floor(f)) + ":" + pad(Math.round((f % 1) * 60) % 60) : "");
 /** '08:30' → 8.5 */
-const toFloat = s => { const m = /^(\d\d):(\d\d)$/.exec(s || ''); return m ? +m[1] + +m[2] / 60 : 0; };
+const toFloat = (s) => {
+  const m = /^(\d\d):(\d\d)$/.exec(s || "");
+  return m ? +m[1] + +m[2] / 60 : 0;
+};
 /** giờ UTC của Odoo 'YYYY-MM-DD HH:MM:SS' → giờ Việt Nam cùng dạng */
-const vnTime = s => (s ? new Date(String(s).replace(' ', 'T') + 'Z').toLocaleString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }) : '');
-const stamp = s => String(s || '').replace(/\D/g, '').slice(0, 14) || '0';
+const vnTime = (s) =>
+  s
+    ? new Date(String(s).replace(" ", "T") + "Z").toLocaleString("sv-SE", {
+      timeZone: "Asia/Ho_Chi_Minh",
+    })
+    : "";
+const stamp = (s) =>
+  String(s || "")
+    .replace(/\D/g, "")
+    .slice(0, 14) || "0";
 
 /** Chèn transformation vào URL Cloudinary */
 function cldTransform(url, tr, forceExt) {
-  if (!url || !url.includes('/upload/')) return url || null;
-  let out = tr ? url.replace('/upload/', `/upload/${tr}/`) : url;
+  if (!url || !url.includes("/upload/")) return url || null;
+  let out = tr ? url.replace("/upload/", `/upload/${tr}/`) : url;
   if (forceExt) out = out.replace(/\.[a-zA-Z0-9]+(\?.*)?$/, `.${forceExt}$1`);
   return out;
 }
 
 /** Đọc định dạng ảnh từ vài byte đầu */
 function imgType(b) {
-  if (b[0] === 0xFF && b[1] === 0xD8) return 'image/jpeg';
-  if (b.readUInt32BE(0) === 0x89504E47) return 'image/png';
-  if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
-  if (b.toString('latin1', 0, 3) === 'GIF') return 'image/gif';
+  if (b[0] === 0xff && b[1] === 0xd8) return "image/jpeg";
+  if (b.readUInt32BE(0) === 0x89504e47) return "image/png";
+  if (b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP")
+    return "image/webp";
+  if (b.toString("latin1", 0, 3) === "GIF") return "image/gif";
   return null;
 }
 
 /** Trích số tuần từ tên hoặc slug nếu có ghi rõ "Tuần XX" / "tuan-XX" */
 function extractWeek(name, slug, fallbackWeek) {
-  const m = /(?:tuần|tuan)[\s\-_]*(\d{1,2})\b/i.exec((name || '') + ' ' + (slug || ''));
+  const m = /(?:tuần|tuan)[\s\-_]*(\d{1,2})\b/i.exec((name || "") + " " + (slug || ""));
   const w = m ? +m[1] : 0;
   return (w >= 1 && w <= 53 ? w : fallbackWeek) || null;
 }
 
-export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {} }) {
+export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => { } }) {
   mkdirSync(cacheDir, { recursive: true });
-  let snap = null, snapAt = 0, loading = null;
-  let cldCfg = null, cldCfgAt = 0;
+  let snap = null,
+    snapAt = 0,
+    loading = null;
+  let cldCfg = null,
+    cldCfgAt = 0;
 
   /** Lấy cấu hình Cloudinary từ Odoo (cache 60s) */
   async function getCloudinaryConfig(fresh = false) {
     if (!fresh && cldCfg && Date.now() - cldCfgAt < CLD_TTL) return cldCfg;
     try {
-      const cfg = await odoo.call('sgt.album.config', 'get_cloudinary_config', []);
+      const cfg = await odoo.call("sgt.album.config", "get_cloudinary_config", []);
       if (cfg && cfg.enabled) {
         cldCfg = cfg;
         cldCfgAt = Date.now();
         return cfg;
       }
-      throw new Error('Chưa cấu hình Cloudinary trong Odoo (Photo Album › Configuration › Cloudinary).');
+      throw new Error(
+        "Chưa cấu hình Cloudinary trong Odoo (Photo Album › Configuration › Cloudinary).",
+      );
     } catch (e) {
       if (/Chưa cấu hình Cloudinary/i.test(e.message)) throw e;
-      log('[cloudinary] không đọc được cấu hình từ Odoo: ' + e.message);
-      throw new Error('Chưa cấu hình Cloudinary trong Odoo. Vui lòng vào Photo Album › Configuration › Cloudinary để thiết lập.');
+      log("[cloudinary] không đọc được cấu hình từ Odoo: " + e.message);
+      throw new Error(
+        "Chưa cấu hình Cloudinary trong Odoo. Vui lòng vào Photo Album › Configuration › Cloudinary để thiết lập.",
+      );
     }
   }
 
   /** Ký tham số SHA-1 chuẩn Cloudinary */
   function signCloudinary(params, apiSecret) {
     const str = Object.keys(params)
-      .filter(k => params[k] !== undefined && params[k] !== null && params[k] !== '')
+      .filter((k) => params[k] !== undefined && params[k] !== null && params[k] !== "")
       .sort()
-      .map(k => `${k}=${params[k]}`)
-      .join('&');
-    return createHash('sha1').update(str + apiSecret, 'utf8').digest('hex');
+      .map((k) => `${k}=${params[k]}`)
+      .join("&");
+    return createHash("sha1")
+      .update(str + apiSecret, "utf8")
+      .digest("hex");
   }
 
   /** Tải Buffer ảnh / video lên Cloudinary (tự nén ảnh lớn và cắt chunk 20 MB cho video lớn; giữ kênh trong suốt alpha cho sticker PNG) */
-  async function uploadToCloudinary(buf, { filename = 'file', resourceType = 'image', subfolder = '', maxDim = 2560, preserveAlpha = false } = {}) {
+  async function uploadToCloudinary(
+    buf,
+    {
+      filename = "file",
+      resourceType = "image",
+      subfolder = "",
+      maxDim = 2560,
+      preserveAlpha = false,
+    } = {},
+  ) {
     const cfg = await getCloudinaryConfig();
     let data = buf;
 
-    if (resourceType === 'image' && sharp) {
+    if (resourceType === "image" && sharp) {
       try {
         const meta = await sharp(data).metadata();
-        const needResize = (meta.width && meta.width > maxDim) || (meta.height && meta.height > maxDim);
+        const needResize =
+          (meta.width && meta.width > maxDim) || (meta.height && meta.height > maxDim);
         const tooHeavy = data.length > IMG_MAX_BYTES;
-        const keepAlpha = preserveAlpha || subfolder === 'stickers';
+        const keepAlpha = preserveAlpha || subfolder === "stickers";
         if (needResize || tooHeavy) {
           const pipeline = sharp(data)
             .rotate()
-            .resize({ width: maxDim, height: maxDim, fit: 'inside', withoutEnlargement: true });
-          data = await (keepAlpha
-            ? pipeline.png({ compressionLevel: 8 })
-            : pipeline.jpeg({ quality: tooHeavy ? 82 : 88, mozjpeg: true })
+            .resize({ width: maxDim, height: maxDim, fit: "inside", withoutEnlargement: true });
+          data = await (
+            keepAlpha
+              ? pipeline.png({ compressionLevel: 8 })
+              : pipeline.jpeg({ quality: tooHeavy ? 82 : 88, mozjpeg: true })
           ).toBuffer();
         }
-      } catch (e) { /* giữ nguyên nếu sharp không đọc được */ }
+      } catch (e) {
+        /* giữ nguyên nếu sharp không đọc được */
+      }
     }
 
-    const folder = [cfg.folder, subfolder].map(s => String(s || '').replace(/^\/+|\/+$/g, '')).filter(Boolean).join('/');
+    const folder = [cfg.folder, subfolder]
+      .map((s) => String(s || "").replace(/^\/+|\/+$/g, ""))
+      .filter(Boolean)
+      .join("/");
     const timestamp = String(Math.floor(Date.now() / 1000));
     const signature = signCloudinary({ folder, timestamp }, cfg.api_secret);
     const endpoint = `https://api.cloudinary.com/v1_1/${cfg.cloud_name}/${resourceType}/upload`;
-    const lowerName = String(filename || '').toLowerCase();
-    const mime = resourceType === 'video'
-      ? (lowerName.endsWith('.webm') ? 'video/webm' : lowerName.endsWith('.mov') ? 'video/quicktime' : lowerName.endsWith('.mkv') ? 'video/x-matroska' : 'video/mp4')
-      : (imgType(data) || 'image/jpeg');
+    const lowerName = String(filename || "").toLowerCase();
+    const mime =
+      resourceType === "video"
+        ? lowerName.endsWith(".webm")
+          ? "video/webm"
+          : lowerName.endsWith(".mov")
+            ? "video/quicktime"
+            : lowerName.endsWith(".mkv")
+              ? "video/x-matroska"
+              : "video/mp4"
+        : imgType(data) || "image/jpeg";
 
     const formatCldError = (status, rawMsg) => {
       const msg = String(rawMsg || `HTTP ${status}`);
@@ -127,7 +174,11 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
         const maxMb = (Number(m[2]) / (1024 * 1024)).toFixed(0);
         return `Tệp vượt quá dung lượng tối đa của gói Cloudinary (${gotMb} MB / tối đa ${maxMb} MB). Vui lòng nén nhẹ hơn hoặc nâng cấp gói Cloudinary.`;
       }
-      if (status === 401 || status === 403 || /Invalid Signature|Invalid api_key|Must supply api_key|unknown api_key/i.test(msg)) {
+      if (
+        status === 401 ||
+        status === 403 ||
+        /Invalid Signature|Invalid api_key|Must supply api_key|unknown api_key/i.test(msg)
+      ) {
         return `Xác thực Cloudinary thất bại (${msg}). Vui lòng kiểm tra lại API Key / API Secret trong Odoo (Photo Album › Configuration › Cloudinary).`;
       }
       if (status === 404 || /cloud_name is disabled|Unknown cloud_name/i.test(msg)) {
@@ -147,14 +198,14 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
       for (let attempt = 1; attempt <= 3; attempt++) {
         try {
           const form = new FormData();
-          form.append('api_key', cfg.api_key);
-          form.append('timestamp', timestamp);
-          if (folder) form.append('folder', folder);
-          form.append('signature', signature);
-          form.append('file', new Blob([chunkBuf], { type: mime }), filename);
+          form.append("api_key", cfg.api_key);
+          form.append("timestamp", timestamp);
+          if (folder) form.append("folder", folder);
+          form.append("signature", signature);
+          form.append("file", new Blob([chunkBuf], { type: mime }), filename);
 
           const r = await fetch(endpoint, {
-            method: 'POST',
+            method: "POST",
             headers: extraHeaders,
             body: form,
             signal: AbortSignal.timeout(300000),
@@ -163,7 +214,7 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
           if (!r.ok) {
             const rawMsg = (json.error && json.error.message) || `HTTP ${r.status}`;
             if ((r.status >= 500 || r.status === 429) && attempt < 3) {
-              await new Promise(resolve => setTimeout(resolve, 1500 * attempt));
+              await new Promise((resolve) => setTimeout(resolve, 1500 * attempt));
               continue;
             }
             if (r.status === 401 || r.status === 403 || r.status === 404) cldCfg = null;
@@ -172,29 +223,35 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
           return json;
         } catch (err) {
           lastErr = err;
-          if (/Tệp vượt quá|Xác thực Cloudinary|Không tìm thấy Cloud Name|Định dạng tệp|Lỗi tải lên Cloudinary/.test(err.message)) {
+          if (
+            /Tệp vượt quá|Xác thực Cloudinary|Không tìm thấy Cloud Name|Định dạng tệp|Lỗi tải lên Cloudinary/.test(
+              err.message,
+            )
+          ) {
             throw err;
           }
           if (attempt < 3) {
-            await new Promise(resolve => setTimeout(resolve, 1500 * attempt));
+            await new Promise((resolve) => setTimeout(resolve, 1500 * attempt));
           }
         }
       }
-      throw new Error(`Không thể kết nối tới máy chủ Cloudinary sau 3 lần thử (${lastErr ? lastErr.message : 'Lỗi mạng'}). Vui lòng kiểm tra kết nối mạng và thử lại.`);
+      throw new Error(
+        `Không thể kết nối tới máy chủ Cloudinary sau 3 lần thử (${lastErr ? lastErr.message : "Lỗi mạng"}). Vui lòng kiểm tra kết nối mạng và thử lại.`,
+      );
     };
 
     let res;
     if (data.length <= CLD_CHUNK) {
       res = await postChunk(data);
     } else {
-      const uploadId = randomUUID().replace(/-/g, '');
+      const uploadId = randomUUID().replace(/-/g, "");
       const total = data.length;
       for (let offset = 0; offset < total; offset += CLD_CHUNK) {
         const slice = data.subarray(offset, Math.min(total, offset + CLD_CHUNK));
         const end = offset + slice.length - 1;
         res = await postChunk(slice, {
-          'X-Unique-Upload-Id': uploadId,
-          'Content-Range': `bytes ${offset}-${end}/${total}`,
+          "X-Unique-Upload-Id": uploadId,
+          "Content-Range": `bytes ${offset}-${end}/${total}`,
         });
       }
     }
@@ -208,26 +265,29 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
   }
 
   /** Xoá một tài nguyên trên Cloudinary theo public_id (dùng khi xoá filter chứa sticker PNG) */
-  async function destroyFromCloudinary(publicId, resourceType = 'image') {
+  async function destroyFromCloudinary(publicId, resourceType = "image") {
     if (!publicId) return false;
     try {
       const cfg = await getCloudinaryConfig();
       const timestamp = String(Math.floor(Date.now() / 1000));
       const signature = signCloudinary({ public_id: publicId, timestamp }, cfg.api_secret);
       const form = new FormData();
-      form.append('api_key', cfg.api_key);
-      form.append('public_id', publicId);
-      form.append('timestamp', timestamp);
-      form.append('signature', signature);
-      const r = await fetch(`https://api.cloudinary.com/v1_1/${cfg.cloud_name}/${resourceType}/destroy`, {
-        method: 'POST',
-        body: form,
-        signal: AbortSignal.timeout(30000),
-      });
+      form.append("api_key", cfg.api_key);
+      form.append("public_id", publicId);
+      form.append("timestamp", timestamp);
+      form.append("signature", signature);
+      const r = await fetch(
+        `https://api.cloudinary.com/v1_1/${cfg.cloud_name}/${resourceType}/destroy`,
+        {
+          method: "POST",
+          body: form,
+          signal: AbortSignal.timeout(30000),
+        },
+      );
       const json = await r.json().catch(() => ({}));
-      return json.result === 'ok';
+      return json.result === "ok";
     } catch (e) {
-      log('[cloudinary] lỗi xoá asset ' + publicId + ': ' + e.message);
+      log("[cloudinary] lỗi xoá asset " + publicId + ": " + e.message);
       return false;
     }
   }
@@ -236,55 +296,158 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
   async function load() {
     const ctx = { bin_size: true, active_test: true };
     const eventFieldsNew = [
-      'name', 'slug', 'date_start', 'date_end', 'time_start', 'time_end', 'week', 'hall_ids', 'organizer', 'description',
-      'item_ids', 'photo_count', 'video_count',
-      'cover_url', 'cover_thumb_url', 'cover_width', 'cover_height',
-      'group_photo_url', 'group_photo_thumb_url', 'group_photo_width', 'group_photo_height',
-      'cover_image', 'group_photo', 'write_date', 'create_date',
+      "name",
+      "slug",
+      "date_start",
+      "date_end",
+      "time_start",
+      "time_end",
+      "week",
+      "hall_ids",
+      "organizer",
+      "description",
+      "item_ids",
+      "photo_count",
+      "video_count",
+      "cover_url",
+      "cover_thumb_url",
+      "cover_width",
+      "cover_height",
+      "group_photo_url",
+      "group_photo_thumb_url",
+      "group_photo_width",
+      "group_photo_height",
+      "cover_image",
+      "group_photo",
+      "write_date",
+      "create_date",
     ];
     const eventFieldsLegacy = [
-      'name', 'slug', 'date_start', 'date_end', 'time_start', 'time_end', 'week', 'hall_ids', 'organizer', 'description',
-      'item_ids', 'photo_count', 'video_count', 'cover_image', 'group_photo', 'write_date', 'create_date',
+      "name",
+      "slug",
+      "date_start",
+      "date_end",
+      "time_start",
+      "time_end",
+      "week",
+      "hall_ids",
+      "organizer",
+      "description",
+      "item_ids",
+      "photo_count",
+      "video_count",
+      "cover_image",
+      "group_photo",
+      "write_date",
+      "create_date",
     ];
 
-    let halls, events, hasCloudinaryFields = true;
+    let halls,
+      events,
+      hasCloudinaryFields = true;
     try {
       [halls, events] = await Promise.all([
-        odoo.call('sgt.album.hall', 'search_read', [[]], { fields: ['name', 'sequence'], order: 'sequence, name' }),
-        odoo.call('sgt.album.event', 'search_read', [[]], {
+        odoo.call("sgt.album.hall", "search_read", [[]], {
+          fields: ["name", "sequence"],
+          order: "sequence, name",
+        }),
+        odoo.call("sgt.album.event", "search_read", [[]], {
           fields: eventFieldsNew,
-          order: 'date_start desc, id desc', context: ctx,
+          order: "date_start desc, id desc",
+          context: ctx,
         }),
       ]);
     } catch (e) {
       hasCloudinaryFields = false;
       [halls, events] = await Promise.all([
-        odoo.call('sgt.album.hall', 'search_read', [[]], { fields: ['name', 'sequence'], order: 'sequence, name' }),
-        odoo.call('sgt.album.event', 'search_read', [[]], {
+        odoo.call("sgt.album.hall", "search_read", [[]], {
+          fields: ["name", "sequence"],
+          order: "sequence, name",
+        }),
+        odoo.call("sgt.album.event", "search_read", [[]], {
           fields: eventFieldsLegacy,
-          order: 'date_start desc, id desc', context: ctx,
+          order: "date_start desc, id desc",
+          context: ctx,
         }),
       ]);
     }
 
-    events = events.filter(e => e.slug !== 'sgt-ar-filters-store' && e.slug !== '__sgt_ar_filters_store__');
-    const ids = events.map(e => e.id);
+    events = events.filter(
+      (e) => e.slug !== "sgt-ar-filters-store" && e.slug !== "__sgt_ar_filters_store__",
+    );
+    const ids = events.map((e) => e.id);
     const itemFields = hasCloudinaryFields
-      ? ['event_id', 'sequence', 'name', 'hall_ids', 'organizer', 'description', 'poster_url', 'poster_thumb_url', 'poster_width', 'poster_height', 'poster', 'write_date']
-      : ['event_id', 'sequence', 'name', 'hall_ids', 'organizer', 'description', 'poster', 'write_date'];
+      ? [
+        "event_id",
+        "sequence",
+        "name",
+        "hall_ids",
+        "organizer",
+        "description",
+        "poster_url",
+        "poster_thumb_url",
+        "poster_width",
+        "poster_height",
+        "poster",
+        "write_date",
+      ]
+      : [
+        "event_id",
+        "sequence",
+        "name",
+        "hall_ids",
+        "organizer",
+        "description",
+        "poster",
+        "write_date",
+      ];
     const mediaFields = hasCloudinaryFields
-      ? ['event_id', 'media_type', 'person', 'department', 'caption', 'taken_at', 'video_filename', 'video_file', 'uploaded_by', 'image', 'cloudinary_url', 'cloudinary_thumb_url', 'width', 'height', 'write_date']
-      : ['event_id', 'media_type', 'person', 'department', 'caption', 'taken_at', 'video_filename', 'video_file', 'uploaded_by', 'image', 'write_date'];
+      ? [
+        "event_id",
+        "media_type",
+        "person",
+        "department",
+        "caption",
+        "taken_at",
+        "video_filename",
+        "video_file",
+        "uploaded_by",
+        "image",
+        "cloudinary_url",
+        "cloudinary_thumb_url",
+        "width",
+        "height",
+        "write_date",
+      ]
+      : [
+        "event_id",
+        "media_type",
+        "person",
+        "department",
+        "caption",
+        "taken_at",
+        "video_filename",
+        "video_file",
+        "uploaded_by",
+        "image",
+        "write_date",
+      ];
 
-    const [items, media] = ids.length ? await Promise.all([
-      odoo.call('sgt.album.event.item', 'search_read', [[['event_id', 'in', ids]]], {
-        fields: itemFields, order: 'sequence, id', context: ctx,
-      }),
-      odoo.call('sgt.album.media', 'search_read', [[['event_id', 'in', ids]]], {
-        fields: mediaFields, order: 'taken_at desc, id desc', context: ctx,
-      }),
-    ]) : [[], []];
-    const hallName = new Map(halls.map(h => [h.id, h.name]));
+    const [items, media] = ids.length
+      ? await Promise.all([
+        odoo.call("sgt.album.event.item", "search_read", [[["event_id", "in", ids]]], {
+          fields: itemFields,
+          order: "sequence, id",
+          context: ctx,
+        }),
+        odoo.call("sgt.album.media", "search_read", [[["event_id", "in", ids]]], {
+          fields: mediaFields,
+          order: "taken_at desc, id desc",
+          context: ctx,
+        }),
+      ])
+      : [[], []];
+    const hallName = new Map(halls.map((h) => [h.id, h.name]));
     return { halls, hallName, events, items, media, at: Date.now() };
   }
 
@@ -293,98 +456,185 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
     const stale = !snap || Date.now() - snapAt > TTL;
     if (fresh || !snap || stale) {
       if (!loading) {
-        loading = load().then(s => { snap = s; snapAt = Date.now(); prefetch(s); return s; }).finally(() => { loading = null; });
+        loading = load()
+          .then((s) => {
+            snap = s;
+            snapAt = Date.now();
+            prefetch(s);
+            return s;
+          })
+          .finally(() => {
+            loading = null;
+          });
       }
       if (fresh || !snap) return loading;
-      loading.catch(e => log('[odoo] làm mới album lỗi: ' + e.message));
+      loading.catch((e) => log("[odoo] làm mới album lỗi: " + e.message));
     }
     return snap;
   }
 
   /* ---------- đường dẫn ảnh + kích thước đã biết ---------- */
   const imgUrl = (kind, id, field, v) => `/media/odoo/${kind}/${id}/${field}?v=${stamp(v)}`;
-  const dimKey = (kind, id, field) => kind + '-' + id + '-' + field.replace(/_\d+$/, '');
+  const dimKey = (kind, id, field) => kind + "-" + id + "-" + field.replace(/_\d+$/, "");
   const dimOf = (kind, id, field) => dims[dimKey(kind, id, field)] || null;
-  const ratio = d => (d && d[0] && d[1] ? Math.round((d[0] / d[1]) * 1e4) / 1e4 : null);
+  const ratio = (d) => (d && d[0] && d[1] ? Math.round((d[0] / d[1]) * 1e4) / 1e4 : null);
 
   function itemOut(s, it) {
-    const d = it.poster_width && it.poster_height ? [it.poster_width, it.poster_height] : dimOf('item', it.id, 'poster');
-    const cover = it.poster_thumb_url || (it.poster_url ? cldTransform(it.poster_url, 'c_limit,w_900,h_900,f_auto,q_auto') : it.poster ? imgUrl('item', it.id, 'poster_900', it.write_date) : null);
-    const banner = it.poster_url || (it.poster ? imgUrl('item', it.id, 'poster', it.write_date) : null);
+    const d =
+      it.poster_width && it.poster_height
+        ? [it.poster_width, it.poster_height]
+        : dimOf("item", it.id, "poster");
+    const cover =
+      it.poster_thumb_url ||
+      (it.poster_url
+        ? cldTransform(it.poster_url, "c_limit,w_900,h_900,f_auto,q_auto")
+        : it.poster
+          ? imgUrl("item", it.id, "poster_900", it.write_date)
+          : null);
+    const banner =
+      it.poster_url || (it.poster ? imgUrl("item", it.id, "poster", it.write_date) : null);
     return {
-      id: 'i' + it.id, name: it.name, halls: it.hall_ids.map(h => s.hallName.get(h)).filter(Boolean), organizer: it.organizer || '', desc: it.description || '',
-      cover, banner, ratio: ratio(d),
+      id: "i" + it.id,
+      name: it.name,
+      halls: it.hall_ids.map((h) => s.hallName.get(h)).filter(Boolean),
+      organizer: it.organizer || "",
+      desc: it.description || "",
+      cover,
+      banner,
+      ratio: ratio(d),
     };
   }
 
   function photoOut(m) {
-    const vid = m.media_type === 'video';
+    const vid = m.media_type === "video";
     const d = vid
-      ? (m.width && m.height ? [m.width, m.height] : null)
-      : (m.width && m.height ? [m.width, m.height] : dimOf('media', m.id, 'image'));
+      ? m.width && m.height
+        ? [m.width, m.height]
+        : null
+      : m.width && m.height
+        ? [m.width, m.height]
+        : dimOf("media", m.id, "image");
     const rawCldUrl = m.cloudinary_url || null;
     /* Chuẩn hoá định dạng phát video (.webm quay trực tiếp trên web Chrome/Android, hoặc .mov/.mkv/.avi... → .mp4 H.264/AAC)
        để mọi trình duyệt (đặc biệt Safari trên iPhone/iPad) đều phát mượt và hiển thị đúng tổng thời lượng video */
-    const vidPlayUrl = vid && rawCldUrl && /\.(webm|mov|mkv|avi|3gp|m4v|wmv|flv)(\?.*)?$/i.test(rawCldUrl)
-      ? cldTransform(rawCldUrl, 'f_mp4,vc_auto,q_auto', 'mp4')
-      : rawCldUrl;
+    const vidPlayUrl =
+      vid && rawCldUrl && /\.(webm|mov|mkv|avi|3gp|m4v|wmv|flv)(\?.*)?$/i.test(rawCldUrl)
+        ? cldTransform(rawCldUrl, "f_mp4,vc_auto,q_auto", "mp4")
+        : rawCldUrl;
     const src = vid
-      ? (vidPlayUrl || `/media/odoo/video/${m.id}?v=${stamp(m.write_date)}`)
-      : (rawCldUrl || imgUrl('media', m.id, 'image', m.write_date));
+      ? vidPlayUrl || `/media/odoo/video/${m.id}?v=${stamp(m.write_date)}`
+      : rawCldUrl || imgUrl("media", m.id, "image", m.write_date);
     const thumb = vid
-      ? (m.cloudinary_thumb_url || (rawCldUrl ? cldTransform(rawCldUrl, 'so_auto,c_limit,w_800,h_800,f_jpg,q_auto', 'jpg') : null))
-      : (m.cloudinary_thumb_url || (rawCldUrl ? cldTransform(rawCldUrl, 'c_limit,w_800,h_800,f_auto,q_auto') : imgUrl('media', m.id, 'image_800', m.write_date)));
+      ? m.cloudinary_thumb_url ||
+      (rawCldUrl
+        ? cldTransform(rawCldUrl, "so_auto,c_limit,w_800,h_800,f_jpg,q_auto", "jpg")
+        : null)
+      : m.cloudinary_thumb_url ||
+      (rawCldUrl
+        ? cldTransform(rawCldUrl, "c_limit,w_800,h_800,f_auto,q_auto")
+        : imgUrl("media", m.id, "image_800", m.write_date));
     return {
-      id: String(m.id), type: vid ? 'video' : 'photo',
-      src, thumb,
-      w: d ? d[0] : null, h: d ? d[1] : null,
-      name: m.person || (m.uploaded_by ? m.uploaded_by[1] : '') || '', dept: m.department || '', caption: m.caption || '', created: vnTime(m.taken_at),
+      id: String(m.id),
+      type: vid ? "video" : "photo",
+      src,
+      thumb,
+      w: d ? d[0] : null,
+      h: d ? d[1] : null,
+      name: m.person || (m.uploaded_by ? m.uploaded_by[1] : "") || "",
+      dept: m.department || "",
+      caption: m.caption || "",
+      created: vnTime(m.taken_at),
     };
   }
 
   function eventOut(s, e) {
-    const its = s.items.filter(it => it.event_id[0] === e.id).map(it => itemOut(s, it));
-    const ph = s.media.filter(m => m.event_id[0] === e.id);
-    const names = [...new Set(ph.map(m => m.person || (m.uploaded_by ? m.uploaded_by[1] : '')).filter(Boolean))];
-    const halls = [...new Set([...e.hall_ids.map(h => s.hallName.get(h)).filter(Boolean), ...its.flatMap(it => it.halls)])];
-    const lastPic = ph.find(m => m.media_type === 'photo');
+    const its = s.items.filter((it) => it.event_id[0] === e.id).map((it) => itemOut(s, it));
+    const ph = s.media.filter((m) => m.event_id[0] === e.id);
+    const names = [
+      ...new Set(
+        ph.map((m) => m.person || (m.uploaded_by ? m.uploaded_by[1] : "")).filter(Boolean),
+      ),
+    ];
+    const halls = [
+      ...new Set([
+        ...e.hall_ids.map((h) => s.hallName.get(h)).filter(Boolean),
+        ...its.flatMap((it) => it.halls),
+      ]),
+    ];
+    const lastPic = ph.find((m) => m.media_type === "photo");
 
     const hasGroup = !!(e.group_photo_url || e.group_photo);
-    const gDim = e.group_photo_width && e.group_photo_height
-      ? [e.group_photo_width, e.group_photo_height]
-      : (e.group_photo ? dimOf('event', e.id, 'group_photo') : null);
-    const group = hasGroup ? {
-      src: e.group_photo_url || imgUrl('event', e.id, 'group_photo', e.write_date),
-      thumb: e.group_photo_thumb_url || (e.group_photo_url ? cldTransform(e.group_photo_url, 'c_limit,w_900,h_900,f_auto,q_auto') : imgUrl('event', e.id, 'group_photo_900', e.write_date)),
-      w: gDim ? gDim[0] : null, h: gDim ? gDim[1] : null, created: vnTime(e.write_date),
-    } : null;
+    const gDim =
+      e.group_photo_width && e.group_photo_height
+        ? [e.group_photo_width, e.group_photo_height]
+        : e.group_photo
+          ? dimOf("event", e.id, "group_photo")
+          : null;
+    const group = hasGroup
+      ? {
+        src: e.group_photo_url || imgUrl("event", e.id, "group_photo", e.write_date),
+        thumb:
+          e.group_photo_thumb_url ||
+          (e.group_photo_url
+            ? cldTransform(e.group_photo_url, "c_limit,w_900,h_900,f_auto,q_auto")
+            : imgUrl("event", e.id, "group_photo_900", e.write_date)),
+        w: gDim ? gDim[0] : null,
+        h: gDim ? gDim[1] : null,
+        created: vnTime(e.write_date),
+      }
+      : null;
 
-    const first = its.find(it => it.cover);
+    const first = its.find((it) => it.cover);
     const hasCover = !!(e.cover_url || e.cover_image);
-    const cDim = e.cover_width && e.cover_height
-      ? [e.cover_width, e.cover_height]
-      : (e.cover_image ? dimOf('event', e.id, 'cover_image') : null);
-    const coverThumb = e.cover_thumb_url || (e.cover_url ? cldTransform(e.cover_url, 'c_limit,w_900,h_900,f_auto,q_auto') : e.cover_image ? imgUrl('event', e.id, 'cover_image_900', e.write_date) : null);
-    const coverFull = e.cover_url || (e.cover_image ? imgUrl('event', e.id, 'cover_image', e.write_date) : null);
+    const cDim =
+      e.cover_width && e.cover_height
+        ? [e.cover_width, e.cover_height]
+        : e.cover_image
+          ? dimOf("event", e.id, "cover_image")
+          : null;
+    const coverThumb =
+      e.cover_thumb_url ||
+      (e.cover_url
+        ? cldTransform(e.cover_url, "c_limit,w_900,h_900,f_auto,q_auto")
+        : e.cover_image
+          ? imgUrl("event", e.id, "cover_image_900", e.write_date)
+          : null);
+    const coverFull =
+      e.cover_url || (e.cover_image ? imgUrl("event", e.id, "cover_image", e.write_date) : null);
     const lastPicThumb = lastPic
-      ? (lastPic.cloudinary_thumb_url || (lastPic.cloudinary_url ? cldTransform(lastPic.cloudinary_url, 'c_limit,w_800,h_800,f_auto,q_auto') : imgUrl('media', lastPic.id, 'image_800', lastPic.write_date)))
+      ? lastPic.cloudinary_thumb_url ||
+      (lastPic.cloudinary_url
+        ? cldTransform(lastPic.cloudinary_url, "c_limit,w_800,h_800,f_auto,q_auto")
+        : imgUrl("media", lastPic.id, "image_800", lastPic.write_date))
       : null;
 
     return {
-      id: e.slug, odooId: e.id, name: e.name, start: e.date_start || '', end: e.date_end && e.date_end !== e.date_start ? e.date_end : '',
-      time: hhmm(e.time_start), timeEnd: hhmm(e.time_end),
-      hall: halls.join(', '), halls, items: its,
-      organizer: e.organizer || [...new Set(its.map(it => it.organizer).filter(Boolean))].join(', '),
-      desc: e.description || (its.length === 1 ? its[0].desc : ''),
+      id: e.slug,
+      odooId: e.id,
+      name: e.name,
+      start: e.date_start || "",
+      end: e.date_end && e.date_end !== e.date_start ? e.date_end : "",
+      time: hhmm(e.time_start),
+      timeEnd: hhmm(e.time_end),
+      hall: halls.join(", "),
+      halls,
+      items: its,
+      organizer:
+        e.organizer || [...new Set(its.map((it) => it.organizer).filter(Boolean))].join(", "),
+      desc: e.description || (its.length === 1 ? its[0].desc : ""),
       week: extractWeek(e.name, e.slug, e.week),
-      photos: e.photo_count, videos: e.video_count, people: names.length, names, group,
+      photos: e.photo_count,
+      videos: e.video_count,
+      people: names.length,
+      names,
+      group,
       /* ảnh bìa: ảnh bìa buổi → ảnh bìa sự kiện đầu tiên → ảnh tập thể → ảnh mới nhất; banner = bản lớn */
       cover: hasCover ? coverThumb : first ? first.cover : group ? group.thumb : lastPicThumb,
       banner: hasCover ? coverFull : first ? first.banner : null,
       coverRatio: hasCover ? ratio(cDim) : first ? first.ratio : null,
     };
   }
-  const findEvent = (s, slug) => s.events.find(e => e.slug === slug);
+  const findEvent = (s, slug) => s.events.find((e) => e.slug === slug);
 
   /* ---------- ảnh cũ lưu trong Odoo: lấy một lần, lưu đĩa ---------- */
   const inflight = new Map();
@@ -392,24 +642,39 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
     const K = KINDS[kind];
     if (!K || !K.fields.includes(field) || !(id > 0)) return Promise.resolve(null);
     const base = `${kind}-${id}-${field}-${stamp(v)}`;
-    for (const ext of ['jpg', 'png', 'webp', 'gif']) {
-      const f = join(cacheDir, base + '.' + ext);
-      if (existsSync(f)) return Promise.resolve({ file: f, type: ext === 'jpg' ? 'image/jpeg' : 'image/' + ext });
+    for (const ext of ["jpg", "png", "webp", "gif"]) {
+      const f = join(cacheDir, base + "." + ext);
+      if (existsSync(f))
+        return Promise.resolve({ file: f, type: ext === "jpg" ? "image/jpeg" : "image/" + ext });
     }
     if (inflight.has(base)) return inflight.get(base);
     const p = (async () => {
-      const [r] = await odoo.call(K.model, 'read', [[id], [field]]);
+      const [r] = await odoo.call(K.model, "read", [[id], [field]]);
       if (!r || !r[field]) return null;
-      const buf = Buffer.from(r[field], 'base64'), type = imgType(buf);
+      const buf = Buffer.from(r[field], "base64"),
+        type = imgType(buf);
       if (!type) return null;
-      const ext = type === 'image/jpeg' ? 'jpg' : type.slice(6), f = join(cacheDir, base + '.' + ext);
-      writeFileSync(f + '.tmp', buf); renameSync(f + '.tmp', f);
+      const ext = type === "image/jpeg" ? "jpg" : type.slice(6),
+        f = join(cacheDir, base + "." + ext);
+      writeFileSync(f + ".tmp", buf);
+      renameSync(f + ".tmp", f);
       if (sharp) {
         try {
-          const m = await sharp(buf).metadata(), k = dimKey(kind, id, field);
-          const cur = dims[k], full = !/_\d+$/.test(field);
-          if (m.width && m.height && (full || !cur || Math.abs(cur[0] / cur[1] - m.width / m.height) > 0.002)) { dims[k] = [m.width, m.height]; saveDims(); }
-        } catch (e) { /* bỏ qua */ }
+          const m = await sharp(buf).metadata(),
+            k = dimKey(kind, id, field);
+          const cur = dims[k],
+            full = !/_\d+$/.test(field);
+          if (
+            m.width &&
+            m.height &&
+            (full || !cur || Math.abs(cur[0] / cur[1] - m.width / m.height) > 0.002)
+          ) {
+            dims[k] = [m.width, m.height];
+            saveDims();
+          }
+        } catch (e) {
+          /* bỏ qua */
+        }
       }
       return { file: f, type };
     })().finally(() => inflight.delete(base));
@@ -425,53 +690,78 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
     try {
       const jobs = [];
       for (const e of s.events) {
-        if (e.cover_image && !e.cover_url && !dimOf('event', e.id, 'cover_image')) jobs.push(['event', e.id, 'cover_image_900', e.write_date]);
-        if (e.group_photo && !e.group_photo_url && !dimOf('event', e.id, 'group_photo')) jobs.push(['event', e.id, 'group_photo_900', e.write_date]);
+        if (e.cover_image && !e.cover_url && !dimOf("event", e.id, "cover_image"))
+          jobs.push(["event", e.id, "cover_image_900", e.write_date]);
+        if (e.group_photo && !e.group_photo_url && !dimOf("event", e.id, "group_photo"))
+          jobs.push(["event", e.id, "group_photo_900", e.write_date]);
       }
-      for (const it of s.items) if (it.poster && !it.poster_url && !dimOf('item', it.id, 'poster')) jobs.push(['item', it.id, 'poster_900', it.write_date]);
+      for (const it of s.items)
+        if (it.poster && !it.poster_url && !dimOf("item", it.id, "poster"))
+          jobs.push(["item", it.id, "poster_900", it.write_date]);
       for (const j of jobs) await image(...j).catch(() => null);
-    } finally { prefetching = false; }
+    } finally {
+      prefetching = false;
+    }
   }
 
   /* ---------- video cũ trong Odoo: chuyển tiếp (hoặc redirect nếu có cloudinary_url) ---------- */
   async function video(req, res, id) {
     const s = await get();
-    const m = s.media.find(x => x.id === id && x.media_type === 'video');
+    const m = s.media.find((x) => x.id === id && x.media_type === "video");
     if (!m) return false;
     if (m.cloudinary_url) {
       res.redirect(302, m.cloudinary_url);
       return true;
     }
     const ac = new AbortController();
-    res.on('close', () => ac.abort());
+    res.on("close", () => ac.abort());
     const headers = {};
     if (req.headers.range) headers.Range = req.headers.range;
     const r = await odoo.raw(`/web/content/sgt.album.media/${id}/video_file`, headers, ac.signal);
-    if (!r.ok && r.status !== 206) { try { await r.body?.cancel(); } catch (e) { /* bỏ qua */ } return false; }
+    if (!r.ok && r.status !== 206) {
+      try {
+        await r.body?.cancel();
+      } catch (e) {
+        /* bỏ qua */
+      }
+      return false;
+    }
     res.status(r.status);
-    for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'last-modified', 'etag']) {
+    for (const h of [
+      "content-type",
+      "content-length",
+      "content-range",
+      "accept-ranges",
+      "last-modified",
+      "etag",
+    ]) {
       const v = r.headers.get(h);
       if (v) res.setHeader(h, v);
     }
-    if (!r.headers.get('accept-ranges')) res.setHeader('Accept-Ranges', 'bytes');
-    res.setHeader('Cache-Control', 'private, max-age=3600');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    if (!r.body) { res.end(); return true; }
-    Readable.fromWeb(r.body).on('error', () => res.destroy()).pipe(res);
+    if (!r.headers.get("accept-ranges")) res.setHeader("Accept-Ranges", "bytes");
+    res.setHeader("Cache-Control", "private, max-age=3600");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    if (!r.body) {
+      res.end();
+      return true;
+    }
+    Readable.fromWeb(r.body)
+      .on("error", () => res.destroy())
+      .pipe(res);
     return true;
   }
 
   /** Toàn bộ dữ liệu một video (để đóng gói .zip) */
   async function videoData(id) {
     const s = await get();
-    const m = s.media.find(x => x.id === id);
+    const m = s.media.find((x) => x.id === id);
     if (m && m.cloudinary_url) {
       const r = await fetch(m.cloudinary_url);
-      if (!r.ok) throw new Error('HTTP ' + r.status);
+      if (!r.ok) throw new Error("HTTP " + r.status);
       return Buffer.from(await r.arrayBuffer());
     }
     const r = await odoo.raw(`/web/content/sgt.album.media/${id}/video_file`);
-    if (!r.ok) throw new Error('HTTP ' + r.status);
+    if (!r.ok) throw new Error("HTTP " + r.status);
     return Buffer.from(await r.arrayBuffer());
   }
 
@@ -480,47 +770,107 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
     const s = await get();
     const out = [];
     for (const n of names || []) {
-      const h = s.halls.find(x => x.name.toLowerCase() === String(n).toLowerCase());
-      out.push(h ? h.id : await odoo.call('sgt.album.hall', 'create', [{ name: n }]));
+      const h = s.halls.find((x) => x.name.toLowerCase() === String(n).toLowerCase());
+      out.push(h ? h.id : await odoo.call("sgt.album.hall", "create", [{ name: n }]));
     }
     return out;
   }
 
   async function createEvent({ name, start, end, time, timeEnd, halls, organizer, desc, items }) {
     const vals = {
-      name, date_start: start, date_end: end || false, time_start: time ? toFloat(time) : 8, time_end: timeEnd ? toFloat(timeEnd) : 0,
-      hall_ids: [[6, 0, await hallIds(halls)]], organizer: organizer || false, description: desc || false,
+      name,
+      date_start: start,
+      date_end: end || false,
+      time_start: time ? toFloat(time) : 8,
+      time_end: timeEnd ? toFloat(timeEnd) : 0,
+      hall_ids: [[6, 0, await hallIds(halls)]],
+      organizer: organizer || false,
+      description: desc || false,
       item_ids: [],
     };
     for (const it of items || []) {
-      vals.item_ids.push([0, 0, { name: it.name, hall_ids: [[6, 0, await hallIds(it.halls)]], organizer: it.organizer || false, description: it.desc || false }]);
+      vals.item_ids.push([
+        0,
+        0,
+        {
+          name: it.name,
+          hall_ids: [[6, 0, await hallIds(it.halls)]],
+          organizer: it.organizer || false,
+          description: it.desc || false,
+        },
+      ]);
     }
-    const id = await odoo.call('sgt.album.event', 'create', [vals]);
+    const id = await odoo.call("sgt.album.event", "create", [vals]);
     const s = await get(true);
-    return eventOut(s, s.events.find(e => e.id === id));
+    return eventOut(
+      s,
+      s.events.find((e) => e.id === id),
+    );
   }
 
   /** Ảnh bìa của buổi (itemId trống) hoặc của một sự kiện trong buổi → tải lên Cloudinary rồi lưu URL */
   async function setCover(e, itemId, buf) {
     if (itemId) {
-      const info = await uploadToCloudinary(buf, { filename: `poster-${itemId}.jpg`, resourceType: 'image', subfolder: 'posters', maxDim: 2400 });
-      await odoo.call('sgt.album.event.item', 'write', [[itemId], {
-        poster_url: info.url, poster_public_id: info.public_id, poster_width: info.width, poster_height: info.height, poster: false,
-      }], { context: { skip_cloudinary_intercept: true } }, 60000);
+      const info = await uploadToCloudinary(buf, {
+        filename: `poster-${itemId}.jpg`,
+        resourceType: "image",
+        subfolder: "posters",
+        maxDim: 2400,
+      });
+      await odoo.call(
+        "sgt.album.event.item",
+        "write",
+        [
+          [itemId],
+          {
+            poster_url: info.url,
+            poster_public_id: info.public_id,
+            poster_width: info.width,
+            poster_height: info.height,
+            poster: false,
+          },
+        ],
+        { context: { skip_cloudinary_intercept: true } },
+        60000,
+      );
     } else {
-      const info = await uploadToCloudinary(buf, { filename: `cover-${e.slug || e.id}.jpg`, resourceType: 'image', subfolder: 'covers', maxDim: 2400 });
-      await odoo.call('sgt.album.event', 'write', [[e.id], {
-        cover_url: info.url, cover_public_id: info.public_id, cover_width: info.width, cover_height: info.height, cover_image: false,
-      }], { context: { skip_cloudinary_intercept: true } }, 60000);
+      const info = await uploadToCloudinary(buf, {
+        filename: `cover-${e.slug || e.id}.jpg`,
+        resourceType: "image",
+        subfolder: "covers",
+        maxDim: 2400,
+      });
+      await odoo.call(
+        "sgt.album.event",
+        "write",
+        [
+          [e.id],
+          {
+            cover_url: info.url,
+            cover_public_id: info.public_id,
+            cover_width: info.width,
+            cover_height: info.height,
+            cover_image: false,
+          },
+        ],
+        { context: { skip_cloudinary_intercept: true } },
+        60000,
+      );
     }
     const s = await get(true);
-    return eventOut(s, s.events.find(x => x.id === e.id));
+    return eventOut(
+      s,
+      s.events.find((x) => x.id === e.id),
+    );
   }
 
   /** Thêm một ảnh / video vào buổi; tải lên Cloudinary trước rồi ghi URL vào Odoo */
-  async function addMedia(e, { type, buf, filename, person, department, caption, uploaderId, takenAt, w = 0, h = 0 }) {
-    const rtype = type === 'video' ? 'video' : 'image';
-    const fname = filename || (type === 'video' ? 'video.mp4' : 'photo.jpg');
+  async function addMedia(
+    e,
+    { type, buf, filename, person, department, caption, uploaderId, takenAt, w = 0, h = 0 },
+  ) {
+    const rtype = type === "video" ? "video" : "image";
+    const fname = filename || (type === "video" ? "video.mp4" : "photo.jpg");
     const info = await uploadToCloudinary(buf, {
       filename: fname,
       resourceType: rtype,
@@ -528,34 +878,51 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
       maxDim: 2560,
     });
     const vals = {
-      event_id: e.id, media_type: type, person: person || false, department: department || false, caption: caption || false,
-      taken_at: takenAt || new Date().toISOString().slice(0, 19).replace('T', ' '),
+      event_id: e.id,
+      media_type: type,
+      person: person || false,
+      department: department || false,
+      caption: caption || false,
+      taken_at: takenAt || new Date().toISOString().slice(0, 19).replace("T", " "),
       cloudinary_url: info.url,
       cloudinary_public_id: info.public_id,
       width: info.width || w || 0,
       height: info.height || h || 0,
     };
     if (uploaderId) vals.uploaded_by = uploaderId;
-    if (type === 'video') vals.video_filename = fname;
-    const id = await odoo.call('sgt.album.media', 'create', [vals], { context: { skip_cloudinary_intercept: true } }, 60000);
+    if (type === "video") vals.video_filename = fname;
+    const id = await odoo.call(
+      "sgt.album.media",
+      "create",
+      [vals],
+      { context: { skip_cloudinary_intercept: true } },
+      60000,
+    );
     const s = await get(true);
-    const m = s.media.find(x => x.id === id);
+    const m = s.media.find((x) => x.id === id);
     return m ? photoOut(m) : { id: String(id), src: info.url };
   }
 
-  async function removeMedia(id) { await odoo.call('sgt.album.media', 'unlink', [[id]]); await get(true); }
-  async function removeEvent(e) { await odoo.call('sgt.album.event', 'unlink', [[e.id]]); await get(true); }
+  async function removeMedia(id) {
+    await odoo.call("sgt.album.media", "unlink", [[id]]);
+    await get(true);
+  }
+  async function removeEvent(e) {
+    await odoo.call("sgt.album.event", "unlink", [[e.id]]);
+    await get(true);
+  }
 
   /* ---------- Quản lý AR Filter / Hiệu ứng lưu trong Odoo & Sticker PNG trên Cloudinary ---------- */
-  const FILTER_STORE_SLUG = 'sgt-ar-filters-store';
-  let filtersCache = null, filtersAt = 0;
+  const FILTER_STORE_SLUG = "sgt-ar-filters-store";
+  let filtersCache = null,
+    filtersAt = 0;
 
   /** Tải một ảnh sticker PNG/WebP lên Cloudinary (giữ nền trong suốt) */
-  async function uploadSticker(buf, filename = 'sticker.png') {
+  async function uploadSticker(buf, filename = "sticker.png") {
     return uploadToCloudinary(buf, {
       filename,
-      resourceType: 'image',
-      subfolder: 'stickers',
+      resourceType: "image",
+      subfolder: "stickers",
       maxDim: 512,
       preserveAlpha: true,
     });
@@ -566,17 +933,17 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
     if (!Array.isArray(stickers)) return [];
     const out = [];
     for (const rawStk of stickers) {
-      if (!rawStk || typeof rawStk !== 'object') continue;
+      if (!rawStk || typeof rawStk !== "object") continue;
       const stk = { ...rawStk };
-      const u = String(stk.url || stk.src || '');
-      if (u.startsWith('data:image/')) {
-        const comma = u.indexOf(',');
+      const u = String(stk.url || stk.src || "");
+      if (u.startsWith("data:image/")) {
+        const comma = u.indexOf(",");
         if (comma > 0) {
           const header = u.slice(0, comma).toLowerCase();
           const b64 = u.slice(comma + 1);
-          const ext = header.includes('webp') ? 'webp' : 'png';
-          const buf = Buffer.from(b64, 'base64');
-          const fname = `${stk.id || ('stk-' + Date.now())}.${ext}`;
+          const ext = header.includes("webp") ? "webp" : "png";
+          const buf = Buffer.from(b64, "base64");
+          const fname = `${stk.id || "stk-" + Date.now()}.${ext}`;
           const info = await uploadSticker(buf, fname);
           stk.url = info.url;
           if (stk.src) stk.src = info.url;
@@ -671,10 +1038,23 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
 
   /** Lưu hoặc cập nhật một AR Filter vào Odoo (tự động đẩy các sticker PNG lên Cloudinary) */
   async function saveFilter(rawFilter, user = null) {
-    const code = String(rawFilter.id || ('filter_' + Date.now().toString(36))).trim().slice(0, 80);
-    const name = String(rawFilter.name || 'Bộ lọc SGT').trim().slice(0, 120) || 'Bộ lọc SGT';
-    const icon = String(rawFilter.icon || '✨').trim().slice(0, 32) || '✨';
-    const author = (user && user.name) || String(rawFilter.author || '').trim().slice(0, 80) || 'Saigon Trade';
+    const code = String(rawFilter.id || "filter_" + Date.now().toString(36))
+      .trim()
+      .slice(0, 80);
+    const name =
+      String(rawFilter.name || "Bộ lọc SGT")
+        .trim()
+        .slice(0, 120) || "Bộ lọc SGT";
+    const icon =
+      String(rawFilter.icon || "✨")
+        .trim()
+        .slice(0, 32) || "✨";
+    const author =
+      (user && user.name) ||
+      String(rawFilter.author || "")
+        .trim()
+        .slice(0, 80) ||
+      "Saigon Trade";
 
     const uploadedStickers = await uploadFilterStickersToCloudinary(rawFilter.stickers || []);
     const cleanFilter = {
@@ -686,7 +1066,7 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
       beauty: rawFilter.beauty || {},
       look: rawFilter.look || {},
       color: rawFilter.color || {},
-      status: 'odoo',
+      status: "odoo",
       updatedAt: new Date().toISOString(),
     };
     const configJson = JSON.stringify(cleanFilter, null, 2);
@@ -718,7 +1098,7 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
 
   /** Xoá một AR Filter khỏi Odoo và xoá các sticker PNG tương ứng trên Cloudinary */
   async function deleteFilter(code) {
-    const cleanCode = String(code || '').trim();
+    const cleanCode = String(code || "").trim();
     if (!cleanCode) return false;
     const publicIds = new Set();
 
@@ -740,15 +1120,29 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
     }
 
     for (const pid of publicIds) {
-      await destroyFromCloudinary(pid, 'image');
+      await destroyFromCloudinary(pid, "image");
     }
     filtersCache = null;
     return true;
   }
 
   return {
-    get, eventOut, photoOut, findEvent, image, video, videoData,
-    createEvent, setCover, addMedia, removeMedia, removeEvent,
-    uploadToCloudinary, uploadSticker, getFilters, saveFilter, deleteFilter,
+    get,
+    eventOut,
+    photoOut,
+    findEvent,
+    image,
+    video,
+    videoData,
+    createEvent,
+    setCover,
+    addMedia,
+    removeMedia,
+    removeEvent,
+    uploadToCloudinary,
+    uploadSticker,
+    getFilters,
+    saveFilter,
+    deleteFilter,
   };
 }
