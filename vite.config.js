@@ -43,7 +43,6 @@ export default defineConfig({
       ".ngrok-free.app",
       ".pmhau.io.vn",
       "ribbon-spoken-lifter.ngrok-free.dev",
-      "dreaded-chain-securely.ngrok-free.dev",
     ] /* cho phép mở qua Cloudflare Tunnel: cloudflared tunnel --url http://127.0.0.1:5173 */,
     fs: {
       deny: [

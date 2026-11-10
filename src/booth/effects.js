@@ -271,13 +271,21 @@ export function drawSaigonTradeCheeks(c, faces, r, warp, mirror = false) {
 }
 
 /** Vẽ toàn bộ sticker (Saigon Trade hoặc sticker tùy chỉnh) của hiệu ứng đang chọn */
-export function drawEffectStickers(c, faces, area, warp, effectId, mirror = false) {
+export function drawEffectStickers(
+  c,
+  faces,
+  area,
+  warp,
+  effectId,
+  mirror = false,
+  reactionFrame = null,
+) {
   if (effectId === "saigontrade") {
     drawSaigonTradeCheeks(c, faces, area, warp, mirror);
     return;
   }
   const ef = getEffect(effectId);
   if (ef && ef.stickers && ef.stickers.length) {
-    drawCustomStickers(c, faces, area, ef.stickers, warp, mirror);
+    drawCustomStickers(c, faces, area, ef.stickers, warp, mirror, reactionFrame);
   }
 }

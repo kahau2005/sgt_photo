@@ -1,3 +1,4 @@
+import { createStickerReactions, expressionScores, normalizeReaction } from "./stickerReactions.js";
 /* Bộ máy photo booth (JS thuần, React chỉ hiển thị giao diện):
    nguồn ảnh (camera / ảnh chọn từ máy), vòng vẽ khung ngắm, thu phóng + dời ảnh (kéo, chụm hai ngón, cuộn chuột),
    tỉ lệ khung như điện thoại: mặc định 9:16 (toàn màn hình như TikTok / Reels), đổi được 3:4 (ảnh camera), 1:1; xoay dọc / ngang
@@ -85,11 +86,16 @@ const fileName = (ext = "jpg") => {
 };
 export const TIMERS = [0, 3, 5, 10];
 /* tỉ lệ khung như camera điện thoại: [cạnh ngắn, cạnh dài] khi cầm dọc; xoay ngang thì đổi chiều */
-export const RATIOS = { '3:4': [3, 4], '9:16': [9, 16], '1:1': [1, 1] };
-const RATIO_ORDER = ['9:16', '3:4', '1:1'];
-const mq = q => (typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(q) : null);
-const TOUCH = !!(mq('(pointer: coarse)') && mq('(pointer: coarse)').matches), LANDQ = mq('(orientation: landscape)');
-const PREVIEW_SHORT = 720, VIDEO_SHORT = 720, MIN_SHORT = 1080, MAX_LONG = TOUCH ? 1920 : 3200;
+export const RATIOS = { "3:4": [3, 4], "9:16": [9, 16], "1:1": [1, 1] };
+const RATIO_ORDER = ["9:16", "3:4", "1:1"];
+const mq = (q) =>
+  typeof window !== "undefined" && window.matchMedia ? window.matchMedia(q) : null;
+const TOUCH = !!(mq("(pointer: coarse)") && mq("(pointer: coarse)").matches),
+  LANDQ = mq("(orientation: landscape)");
+const PREVIEW_SHORT = 720,
+  VIDEO_SHORT = 720,
+  MIN_SHORT = 1080,
+  MAX_LONG = TOUCH ? 1920 : 3200;
 /** Nhãn tỉ lệ theo chiều đang chọn: '3:4' ngang → '4:3' */
 export const ratioLabel = (r, land) => (land && r !== "1:1" ? r.split(":").reverse().join(":") : r);
 export const MAX_REC = 60; /* giây quay tối đa */
@@ -119,6 +125,7 @@ const MSG_RECCAM = "Quay video cần camera: hãy cho phép quyền camera.";
 const SHARE_TEXT = "Ảnh chụp cùng " + DEFAULT_TITLE;
 
 export function createBoothEngine() {
+  const reactions = createStickerReactions();
   const saved = loadBeauty(),
     savedFilter = loadFilter();
   const S = {
@@ -128,7 +135,7 @@ export function createBoothEngine() {
     vid: null,
     flashEl: null,
     pick: null,
-    fx: { sfx() { }, toast() { } },
+    fx: { sfx() {}, toast() {} },
     /* nguồn ảnh */
     open: false,
     raf: 0,
@@ -354,6 +361,7 @@ export function createBoothEngine() {
     if (!needFaceLandmarks()) {
       if (S.faces.length) {
         S.faces = [];
+        reactions.reset();
         S.faceVer++;
       }
       return;
@@ -365,10 +373,12 @@ export function createBoothEngine() {
       if (S.faceFor === S.src) return;
       S.faceFor = S.src;
       S.faces = [];
+      reactions.reset();
     } else {
       if (S.faceFor) {
         S.faceFor = null;
         S.faces = [];
+        reactions.reset();
       }
       if (!S.rv && vid.requestVideoFrameCallback) {
         S.rv = true;
@@ -390,6 +400,7 @@ export function createBoothEngine() {
       if (!L.length) {
         if (++S.miss > 6 && S.faces.length) {
           S.faces = [];
+          reactions.reset();
           S.faceVer++;
         }
         return;
@@ -438,6 +449,10 @@ export function createBoothEngine() {
           nf.push({ p: P, makeup: P, raw, seenAt: now, cx, cy, cur: P });
         }
       }
+      nf.forEach((face, index) => {
+        face.expressions = expressionScores(r.faceBlendshapes?.[index]?.categories);
+      });
+      reactions.update(nf, getEffect(S.effect).stickers || [], now, { live: !S.src });
       S.faces = nf;
       S.faceVer++;
     } catch (e) {
@@ -474,8 +489,14 @@ export function createBoothEngine() {
       if (rawD < 120) {
         S.la = S.la * 0.9 + rawD * 0.1;
         if (++S.ln > 36) {
-          if (S.la > 55 && S.q > 0.85) { S.q = Math.max(0.85, +(S.q - 0.05).toFixed(2)); S.ln = 0; S.la = 32; }
-          else if (S.la < 24 && S.q < 1) { S.q = Math.min(1, +(S.q + 0.05).toFixed(2)); S.ln = 0; }
+          if (S.la > 55 && S.q > 0.85) {
+            S.q = Math.max(0.85, +(S.q - 0.05).toFixed(2));
+            S.ln = 0;
+            S.la = 32;
+          } else if (S.la < 24 && S.q < 1) {
+            S.q = Math.min(1, +(S.q + 0.05).toFixed(2));
+            S.ln = 0;
+          }
         }
       }
     }
@@ -516,7 +537,12 @@ export function createBoothEngine() {
     /* Giữ nguyên độ phân giải HD gốc của camera (tối đa 1280px khi preview) để vừa sắc nét vừa đạt 60 FPS mượt mà */
     const maxPrevW = TOUCH ? 720 : 1280;
     const targetW = Math.max(src.w, Math.round(need));
-    const ow = Math.max(64, Math.min(src.w, preview ? maxPrevW : MAX_LONG, Math.round(targetW * (preview ? S.q : 1)))), oh = Math.round(ow * src.h / src.w), g = glLook(S.look);
+    const ow = Math.max(
+        64,
+        Math.min(src.w, preview ? maxPrevW : MAX_LONG, Math.round(targetW * (preview ? S.q : 1))),
+      ),
+      oh = Math.round((ow * src.h) / src.w),
+      g = glLook(S.look);
     const cv = glRender({
       el: src.el,
       w: src.w,
@@ -607,17 +633,33 @@ export function createBoothEngine() {
         s2 = prepShape(S, src, pv);
       }
       /* máy không chạy WebGL: bộ lọc màu bằng CSS filter của canvas (nếu trình duyệt hỗ trợ) */
-      const css = !usedGL && S.fltM && 'filter' in c ? filterCss(S.flt, S.fltA / 100) : '';
-      if (css && css !== 'none') c.filter = css;
+      const css = !usedGL && S.fltM && "filter" in c ? filterCss(S.flt, S.fltA / 100) : "";
+      if (css && css !== "none") c.filter = css;
       c.imageSmoothingEnabled = true;
-      c.imageSmoothingQuality = 'high';
+      c.imageSmoothingQuality = "high";
       c.drawImage(s2.el, gx, gy, dw, dh);
       if (css && css !== "none") c.filter = "none";
       if (!usedGL && S.beautyOn) applyBeauty(S, c, s2, gx, gy, dw, dh, area);
       /* trang điểm 2D (chỉ chạy khi có bật phấn mắt / mắt cười / tạo khối / quầng thâm, hoặc khi máy không dùng được WebGL cho má hồng) */
-      const need2DMakeup = !usedGL ? hasMakeup(S.B) : ((S.B.shadow || 0) > 0 || (S.B.aegyo || 0) > 0 || (S.B.contour || 0) > 0 || (S.B.eyebag || 0) > 0);
+      const need2DMakeup = !usedGL
+        ? hasMakeup(S.B)
+        : (S.B.shadow || 0) > 0 ||
+          (S.B.aegyo || 0) > 0 ||
+          (S.B.contour || 0) > 0 ||
+          (S.B.eyebag || 0) > 0;
       if (S.beautyOn && faceState() === 2 && S.faces.length && need2DMakeup) {
-        drawMakeup(c, S.faces, { x: gx, y: gy, w: dw, h: dh }, S.B, { eyes: usedGL ? S.B.eyes / 100 : 0, slim: usedGL ? S.B.slim / 100 : 0, skipBlush: usedGL }, resolveLook(S.look));
+        drawMakeup(
+          c,
+          S.faces,
+          { x: gx, y: gy, w: dw, h: dh },
+          S.B,
+          {
+            eyes: usedGL ? S.B.eyes / 100 : 0,
+            slim: usedGL ? S.B.slim / 100 : 0,
+            skipBlush: usedGL,
+          },
+          resolveLook(S.look),
+        );
       }
       /* Hiệu ứng AR Stickers (Saigon Trade hoặc bộ lọc tự tạo) */
       if (faceState() === 2 && S.faces.length && S.effect !== "none") {
@@ -628,6 +670,7 @@ export function createBoothEngine() {
           { eyes: usedGL ? S.B.eyes / 100 : 0, slim: usedGL ? S.B.slim / 100 : 0 },
           S.effect,
           src.mirror,
+          S.src ? null : { runtime: reactions, now: performance.now() },
         );
       }
     } else {
@@ -758,7 +801,7 @@ export function createBoothEngine() {
       const t = S.stream && S.stream.getVideoTracks()[0],
         cap = t && t.getCapabilities && t.getCapabilities();
       if (cap && cap.zoom && cap.zoom.min < 1)
-        t.applyConstraints({ advanced: [{ zoom: cap.zoom.min }] }).catch(() => { });
+        t.applyConstraints({ advanced: [{ zoom: cap.zoom.min }] }).catch(() => {});
     } catch (e) {
       /* bỏ qua */
     }
@@ -770,7 +813,7 @@ export function createBoothEngine() {
         cap = tr.getCapabilities && tr.getCapabilities(),
         cur = tr.getSettings ? tr.getSettings().zoom : 0;
       if (!S.wide && cap && cap.zoom && cur > 1.01)
-        tr.applyConstraints({ advanced: [{ zoom: Math.max(cap.zoom.min, 1) }] }).catch(() => { });
+        tr.applyConstraints({ advanced: [{ zoom: Math.max(cap.zoom.min, 1) }] }).catch(() => {});
     } catch (e) {
       /* bỏ qua */
     }
@@ -802,7 +845,7 @@ export function createBoothEngine() {
           }
         }
       })
-      .catch(() => { });
+      .catch(() => {});
   }
   function findUltra(cb) {
     if (S.facing !== "environment" || !navigator.mediaDevices.enumerateDevices) {
@@ -832,19 +875,36 @@ export function createBoothEngine() {
       if (S.pick) S.pick.setAttribute("capture", "user");
       return;
     }
-    const my = S.camSeq, base = S.dev ? { deviceId: { exact: S.dev } } : { facingMode: S.facing };
-    const vc = (w, h) => ({ width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30 }, ...base });
-    const key = camKey(), CAM = { P43: [960, 1280], L43: [1280, 960], P169: [720, 1280], L169: [1280, 720] };
-    const [iw, ih] = CAM[key], want = iw / ih, sensor = key.endsWith('169') ? 16 / 9 : 4 / 3;
-    const vcA = (w, h, a, exact) => ({ ...vc(w, h), aspectRatio: exact ? { exact: a } : { ideal: a } });
+    const my = S.camSeq,
+      base = S.dev ? { deviceId: { exact: S.dev } } : { facingMode: S.facing };
+    const vc = (w, h) => ({
+      width: { ideal: w },
+      height: { ideal: h },
+      frameRate: { ideal: 30 },
+      ...base,
+    });
+    const key = camKey(),
+      CAM = { P43: [960, 1280], L43: [1280, 960], P169: [720, 1280], L169: [1280, 720] };
+    const [iw, ih] = CAM[key],
+      want = iw / ih,
+      sensor = key.endsWith("169") ? 16 / 9 : 4 / 3;
+    const vcA = (w, h, a, exact) => ({
+      ...vc(w, h),
+      aspectRatio: exact ? { exact: a } : { ideal: a },
+    });
     /* Xin chuẩn HD 720p @ 30fps (giống hệt trang /filter) để phần cứng webcam luôn đạt 30/60 FPS mượt nhất,
        kết hợp GPU Micro-Sharpening trong shader để hình ảnh sắc nét mà không bị tụt FPS của chế độ MJPEG 1080p. */
     const tries = TOUCH
-      ? [vcA(Math.max(iw, ih), Math.min(iw, ih), sensor, false), vcA(iw, ih, want, false), vc(iw, ih)]
+      ? [
+          vcA(Math.max(iw, ih), Math.min(iw, ih), sensor, false),
+          vcA(iw, ih, want, false),
+          vc(iw, ih),
+        ]
       : [vc(1280, 720), base];
-    const fits = st => {
+    const fits = (st) => {
       if (!TOUCH) return true;
-      const t = st.getVideoTracks()[0], q = t && t.getSettings ? t.getSettings() : {};
+      const t = st.getVideoTracks()[0],
+        q = t && t.getSettings ? t.getSettings() : {};
       if (!q.width || !q.height) return true;
       return Math.abs(Math.max(q.width, q.height) / Math.min(q.width, q.height) - sensor) < 0.08;
     };
@@ -871,8 +931,9 @@ export function createBoothEngine() {
         } /* đã đóng / đổi nguồn trong lúc chờ */
         S.stream = s;
         S.vid.srcObject = s;
-        S.vid.play().catch(() => { });
+        S.vid.play().catch(() => {});
         S.src = null;
+        reactions.reset();
         zoomReset();
         say("");
         lensAt1x(s);
@@ -906,7 +967,7 @@ export function createBoothEngine() {
     try {
       const cap = tr && tr.getCapabilities && tr.getCapabilities();
       if (cap && cap.torch && S.facing === "environment") {
-        tr.applyConstraints({ advanced: [{ torch: true }] }).catch(() => { });
+        tr.applyConstraints({ advanced: [{ torch: true }] }).catch(() => {});
         torch = true;
       }
     } catch (e) {
@@ -920,7 +981,7 @@ export function createBoothEngine() {
           set({ light: false });
           if (torch) {
             try {
-              tr.applyConstraints({ advanced: [{ torch: false }] }).catch(() => { });
+              tr.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {});
             } catch (e) {
               /* bỏ qua */
             }
@@ -957,29 +1018,50 @@ export function createBoothEngine() {
         cv.width = d.w;
         cv.height = d.h;
         S.info = frameInfo(S.title);
-        compose(cv.getContext('2d'), d.w, d.h, S.frame, src);
-        cv.toBlob(b => {
-          if (!S.open) return;   /* đã đóng booth trong lúc nén ảnh */
-          if (!b) { if (!S.raf) S.raf = requestAnimationFrame(loop); return; }
-          S.lastBlob = b; S.lastName = fileName('jpg'); S.lastKind = 'photo'; S.lastType = 'image/jpeg'; S.lastW = d.w; S.lastH = d.h;
-          if (S.resUrl) URL.revokeObjectURL(S.resUrl);
-          S.resUrl = URL.createObjectURL(b);
-          set({ res: true, resUrl: S.resUrl, resKind: 'photo' });
-        }, 'image/jpeg', 0.95);
+        compose(cv.getContext("2d"), d.w, d.h, S.frame, src);
+        cv.toBlob(
+          (b) => {
+            if (!S.open) return; /* đã đóng booth trong lúc nén ảnh */
+            if (!b) {
+              if (!S.raf) S.raf = requestAnimationFrame(loop);
+              return;
+            }
+            S.lastBlob = b;
+            S.lastName = fileName("jpg");
+            S.lastKind = "photo";
+            S.lastType = "image/jpeg";
+            S.lastW = d.w;
+            S.lastH = d.h;
+            if (S.resUrl) URL.revokeObjectURL(S.resUrl);
+            S.resUrl = URL.createObjectURL(b);
+            set({ res: true, resUrl: S.resUrl, resKind: "photo" });
+          },
+          "image/jpeg",
+          0.95,
+        );
       });
     });
   }
 
   /* ---- mở / đóng ---- */
   function open(mode, seq) {
+    reactions.reset();
+    if (getEffect(S.effect).stickers?.some((stk) => normalizeReaction(stk.reaction)))
+      faceLoad(undefined, { expressions: true });
     loadArt();
     if (faceState() === 0) faceLoad();
-    S.open = true; S.q = 1; S.lt = 0; S.ln = 0; S.info = frameInfo(S.title); set({ res: false });
-    if (TOUCH && LANDQ) S.land = LANDQ.matches && S.ratio !== '1:1';   /* điện thoại: khung theo chiều đang cầm máy */
+    S.open = true;
+    S.q = 1;
+    S.lt = 0;
+    S.ln = 0;
+    S.info = frameInfo(S.title);
+    set({ res: false });
+    if (TOUCH && LANDQ)
+      S.land = LANDQ.matches && S.ratio !== "1:1"; /* điện thoại: khung theo chiều đang cầm máy */
     applyDims();
     if (document.fonts && document.fonts.load) {
       Promise.all(FONTS.map((f) => document.fonts.load(f, VI + " " + S.info.title))).catch(
-        () => { },
+        () => {},
       );
     }
     cancelAnimationFrame(S.raf);
@@ -993,10 +1075,12 @@ export function createBoothEngine() {
       }
     } else {
       S.src = null;
+      reactions.reset();
       startCam();
     } /* "Mở máy ảnh": luôn về camera (bỏ ảnh đã chọn lần trước) */
   }
   function close() {
+    reactions.reset();
     stopRec(true);
     S.open = false;
     cancelAnimationFrame(S.raf);
@@ -1140,10 +1224,10 @@ export function createBoothEngine() {
                       .applyConstraints({
                         advanced: [{ focusMode: "manual", pointsOfInterest: [{ x: nx, y: ny }] }],
                       })
-                      .catch(() => { });
+                      .catch(() => {});
                   }
                 }
-              } catch (_) { }
+              } catch (_) {}
             }
             set({ focus: { sx, sy, ts: Date.now() } });
             if (S.focusTimer) clearTimeout(S.focusTimer);
@@ -1205,6 +1289,7 @@ export function createBoothEngine() {
         return;
       }
       S.src = im;
+      reactions.reset();
       zoomReset();
       say("");
       stopCam();
@@ -1461,13 +1546,13 @@ export function createBoothEngine() {
     result: () =>
       S.lastBlob
         ? {
-          blob: S.lastBlob,
-          kind: S.lastKind,
-          type: S.lastType,
-          name: S.lastName,
-          w: S.lastW,
-          h: S.lastH,
-        }
+            blob: S.lastBlob,
+            kind: S.lastKind,
+            type: S.lastType,
+            name: S.lastName,
+            w: S.lastW,
+            h: S.lastH,
+          }
         : null,
     /** Tỉ lệ kế tiếp: 3:4 → 9:16 → 1:1 */
     nextRatio: () =>
@@ -1485,6 +1570,7 @@ export function createBoothEngine() {
       zoomReset(!!S.stream && !S.src);
       if (m === "video" && !S.stream) {
         S.src = null;
+        reactions.reset();
         startCam();
       } else if (S.stream && camKey() !== S.camKey) startCam();
     },
@@ -1505,6 +1591,7 @@ export function createBoothEngine() {
       if (S.rec || S.counting) return;
       S.flipFrom = S.stream ? S.curDev : "";
       S.src = null;
+      reactions.reset();
       S.dev = "";
       S.ultraTried = false;
       S.facing = S.facing === "user" ? "environment" : "user";
@@ -1591,7 +1678,10 @@ export function createBoothEngine() {
     },
     /** Hiệu ứng AR & Filter kiểu TikTok ('none' | 'natural' | 'beauty' | 'saigontrade') */
     setEffect: (id) => {
+      reactions.reset();
       const ef = getEffect(id);
+      if (ef.stickers?.some((stk) => normalizeReaction(stk.reaction)))
+        faceLoad(undefined, { expressions: true });
       if (ef.id !== "none") {
         // Lưu snapshot trạng thái ban đầu của người dùng trước khi áp dụng filter
         if (!S.baseState) {

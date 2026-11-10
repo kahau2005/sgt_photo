@@ -2,6 +2,12 @@ import React, { useEffect, useRef, useState, useCallback } from "react";
 import Icon from "../ui/Icon.jsx";
 import { faceLoad, faceState, faceDetect } from "../booth/face.js";
 import {
+  createStickerReactions,
+  SMILE_BOUNCE,
+  normalizeReaction,
+  reactionAt,
+} from "../booth/stickerReactions.js";
+import {
   drawCustomStickers,
   drawAnchorWireframe,
   drawStickerOverlay,
@@ -99,6 +105,16 @@ const STICKER_CATEGORIES = {
     items: [
       {
         type: "emoji",
+        emoji: "💗",
+        name: "Tim nảy khi cười",
+        anchor: "cheeks",
+        scale: 0.9,
+        rotation: 0,
+        opacity: 1,
+        reaction: SMILE_BOUNCE,
+      },
+      {
+        type: "emoji",
         emoji: "🐱",
         name: "Tai mèo",
         anchor: "head",
@@ -158,6 +174,37 @@ const STICKER_CATEGORIES = {
 
 // Mẫu Filter 1-Chạm thiết kế sẵn (Templates)
 const PRESET_TEMPLATES = [
+  {
+    name: "Cười thả tim",
+    icon: "💗",
+    desc: "Thả lỏng rồi cười để tim bay lên; độ nhạy 75%",
+    stickers: [
+      {
+        id: "smile_hearts",
+        type: "emoji",
+        emoji: "💗",
+        name: "Tim bay khi cười",
+        anchor: "cheeks",
+        scale: 0.9,
+        rotation: 0,
+        opacity: 1,
+        reaction: { ...SMILE_BOUNCE, sensitivity: 0.75, effect: "float" },
+      },
+    ],
+    beauty: {
+      smooth: 35,
+      bright: 15,
+      rosy: 15,
+      glow: 10,
+      slim: 0,
+      eyes: 0,
+      lip: 0,
+      blush: 0,
+      temp: 0,
+    },
+    look: { lip: "rose", blush: "round" },
+    color: { ev: 0, flt: "none", fltA: 0 },
+  },
   {
     name: "Saigon Trade Hero",
     icon: "SGT",
@@ -447,6 +494,13 @@ export default function FilterStudio() {
   const dragStateRef = useRef(null); // { mode, stkIdx, startMx, startMy, startDist, startAngle, ... }
   const faceCountRef = useRef(0);
   const lastDetectRef = useRef(0);
+  const previewRef = useRef(null);
+  const reactionsRef = useRef(null);
+  if (!reactionsRef.current) reactionsRef.current = createStickerReactions();
+  useEffect(() => {
+    reactionsRef.current.reset();
+    previewRef.current = null;
+  }, [filterId]);
 
   // Sync refs để vòng lặp 60 FPS đọc trực tiếp không cần restart useEffect hay re-render React
   const beautyRef = useRef(beauty);
@@ -473,17 +527,34 @@ export default function FilterStudio() {
 
   // Nạp Model (Demo ảnh hoặc Webcam)
   useEffect(() => {
-    faceLoad();
+    let cancelled = false;
+    let ownedStream = null;
+    facesRef.current = [];
+    faceCountRef.current = 0;
+    setFaceCount(0);
+    reactionsRef.current.reset();
+    previewRef.current = null;
+    faceLoad(undefined, { expressions: true });
 
     if (modelKey === "camera") {
       if (sampleImgRef.current) sampleImgRef.current = null;
       navigator.mediaDevices
         ?.getUserMedia({
           // Webcam laptop gốc 16:9 ngang — chuẩn HD 720p @ 30fps mượt 60 FPS kết hợp GPU Micro-Sharpening
-          video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+          video: {
+            facingMode: "user",
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+            frameRate: { ideal: 30 },
+          },
           audio: false,
         })
         .then((s) => {
+          if (cancelled) {
+            s.getTracks().forEach((t) => t.stop());
+            return;
+          }
+          ownedStream = s;
           streamRef.current = s;
           if (videoRef.current) {
             videoRef.current.srcObject = s;
@@ -491,6 +562,7 @@ export default function FilterStudio() {
           }
         })
         .catch((err) => {
+          if (cancelled) return;
           console.warn("Không thể mở camera, chuyển sang demo:", err);
           setModelKey("demo-1");
         });
@@ -499,11 +571,18 @@ export default function FilterStudio() {
         streamRef.current.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
       }
+      // Ảnh upload đã được nạp bởi handleUploadUserPortrait.
+      if (modelKey === "upload")
+        return () => {
+          cancelled = true;
+        };
+      sampleImgRef.current = null;
       // Nạp ảnh mẫu nội bộ (100% offline)
       const imgPath = modelKey === "demo-2" ? "/assets/demo/demo-2.jpg" : "/assets/demo/demo-1.jpg";
       const img = new Image();
       img.src = imgPath;
       img.onload = () => {
+        if (cancelled) return;
         sampleImgRef.current = img;
         facesRef.current = []; // Yêu cầu dò lại mặt trên ảnh mới
       };
@@ -513,16 +592,21 @@ export default function FilterStudio() {
     }
 
     return () => {
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
-      }
+      cancelled = true;
+      ownedStream?.getTracks().forEach((t) => t.stop());
+      if (streamRef.current === ownedStream) streamRef.current = null;
+      if (videoRef.current?.srcObject === ownedStream) videoRef.current.srcObject = null;
+      reactionsRef.current.reset();
+      previewRef.current = null;
     };
   }, [modelKey]);
 
   // Vòng lặp Render 60 FPS tách biệt theo chuẩn TikTok (0 lag, 0 delay, 0 re-render rác)
   useEffect(() => {
     let active = true;
+    let lastSource = null;
+    let lastVideoTime = -1;
+    let detectedStill = false;
 
     const renderLoop = () => {
       if (!active) return;
@@ -536,6 +620,15 @@ export default function FilterStudio() {
           modelKey === "camera" && v && v.readyState >= 2 ? v : im && im.complete ? im : null;
 
         if (srcEl) {
+          if (srcEl !== lastSource) {
+            lastSource = srcEl;
+            lastVideoTime = -1;
+            detectedStill = false;
+            lastDetectRef.current = 0;
+            facesRef.current = [];
+            reactionsRef.current.reset();
+            previewRef.current = null;
+          }
           const sw = srcEl.videoWidth || srcEl.naturalWidth || 720;
           const sh = srcEl.videoHeight || srcEl.naturalHeight || 1280;
 
@@ -553,18 +646,39 @@ export default function FilterStudio() {
           const now = performance.now();
 
           // 1. Nhận diện khuôn mặt (MediaPipe FaceLandmarker) - nhịp tách rời ~24 FPS để không nghẽn 60 FPS
-          if (faceState() === 2 && now - lastDetectRef.current > 42) {
+          // Ảnh tĩnh chỉ cần nhận diện một lần; camera chỉ xử lý frame mới.
+          const freshFrame =
+            modelKey === "camera" ? v.currentTime !== lastVideoTime : !detectedStill;
+          if (faceState() === 2 && freshFrame && now - lastDetectRef.current > 42) {
             lastDetectRef.current = now;
+            lastVideoTime = v?.currentTime ?? -1;
             try {
               const res = faceDetect(srcEl, now);
-              if (res && res.faces && res.faces.length) {
+              if (res?.faces) {
+                if (modelKey !== "camera") detectedStill = true;
                 facesRef.current = res.faces;
+                reactionsRef.current.update(res.faces, stickersRef.current, now, {
+                  live: modelKey === "camera" && !compareBeforeRef.current,
+                  pausedStickerId: stickersRef.current[dragStateRef.current?.stkIdx]?.id,
+                });
                 if (faceCountRef.current !== res.faces.length) {
                   faceCountRef.current = res.faces.length;
                   setFaceCount(res.faces.length); // Chỉ set state khi số lượng mặt thay đổi thực sự
                 }
               }
             } catch (e) {}
+          }
+          // Không giữ khuôn mặt/biểu cảm cũ khi camera dừng hoặc nhận diện lỗi.
+          if (
+            modelKey === "camera" &&
+            facesRef.current.length &&
+            now - facesRef.current[0].seenAt > 350
+          ) {
+            facesRef.current = [];
+            reactionsRef.current.reset();
+            previewRef.current = null;
+            faceCountRef.current = 0;
+            setFaceCount(0);
           }
 
           // 2. Nội suy điểm mốc mềm (Lerp 60 FPS) giúp bám mặt & sticker mượt như nhung
@@ -590,6 +704,14 @@ export default function FilterStudio() {
           const wire = showWireframeRef.current;
           const snap = snappedAnchorRef.current;
           const selIdx = selectedStkIdxRef.current;
+          const mirror = modelKey === "camera";
+
+          // Camera trước hiển thị như gương; ảnh và các lớp phủ dùng cùng hệ tọa độ.
+          c.save();
+          if (mirror) {
+            c.translate(sw, 0);
+            c.scale(-1, 1);
+          }
 
           // 3. Vẽ hình ảnh nguồn (hoặc áp dụng WebGL Beauty nếu không ở chế độ So sánh Before)
           if (compBefore || !faces || faces.length === 0) {
@@ -634,18 +756,25 @@ export default function FilterStudio() {
                 eyes: (b.eyes || 0) / 100,
                 slim: (b.slim || 0) / 100,
               },
-              modelKey === "camera",
+              mirror,
+              {
+                runtime: reactionsRef.current,
+                preview: previewRef.current,
+                now,
+                pausedStickerId: stks[dragStateRef.current?.stkIdx]?.id,
+              },
             );
 
             // 5. Vẽ khung điểm neo và khung tương tác của sticker đang chọn
             if (wire) {
-              drawAnchorWireframe(c, faces, rRect, snap);
+              drawAnchorWireframe(c, faces, rRect, snap, mirror);
             }
 
             if (selIdx >= 0 && selIdx < stks.length && faces[0]) {
               drawStickerOverlay(c, stks[selIdx], faces[0].p, rRect);
             }
           }
+          c.restore();
         }
       }
       animRef.current = requestAnimationFrame(renderLoop);
@@ -655,6 +784,8 @@ export default function FilterStudio() {
     return () => {
       active = false;
       if (animRef.current) cancelAnimationFrame(animRef.current);
+      reactionsRef.current.reset();
+      previewRef.current = null;
     };
   }, [modelKey]);
 
@@ -670,19 +801,23 @@ export default function FilterStudio() {
   });
 
   // Đổi toạ độ Pointer sang toạ độ Canvas
-  const getCanvasPoint = useCallback((e) => {
-    const cv = canvasRef.current;
-    if (!cv) return { x: 0, y: 0 };
-    const rect = cv.getBoundingClientRect();
-    const clientX = e.clientX ?? (e.touches && e.touches[0]?.clientX) ?? 0;
-    const clientY = e.clientY ?? (e.touches && e.touches[0]?.clientY) ?? 0;
-    const scaleX = cv.width / rect.width;
-    const scaleY = cv.height / rect.height;
-    return {
-      x: (clientX - rect.left) * scaleX,
-      y: (clientY - rect.top) * scaleY,
-    };
-  }, []);
+  const getCanvasPoint = useCallback(
+    (e) => {
+      const cv = canvasRef.current;
+      if (!cv) return { x: 0, y: 0 };
+      const rect = cv.getBoundingClientRect();
+      const clientX = e.clientX ?? (e.touches && e.touches[0]?.clientX) ?? 0;
+      const clientY = e.clientY ?? (e.touches && e.touches[0]?.clientY) ?? 0;
+      const scaleX = cv.width / rect.width;
+      const scaleY = cv.height / rect.height;
+      const x = (clientX - rect.left) * scaleX;
+      return {
+        x: modelKey === "camera" ? cv.width - x : x,
+        y: (clientY - rect.top) * scaleY,
+      };
+    },
+    [modelKey],
+  );
 
   // Xử lý Chạm / Chuột bấm xuống trên Canvas (Direct Interaction)
   const handlePointerDown = (e) => {
@@ -1168,7 +1303,11 @@ export default function FilterStudio() {
             </button>
 
             <span style={{ fontSize: 11, color: "rgba(255,255,255,0.6)" }}>
-              Mẹo: Kéo trực tiếp sticker trên mặt để định vị, xoay và chỉnh cỡ
+              {stickers.some((stk) => normalizeReaction(stk.reaction))
+                ? modelKey === "camera"
+                  ? "Thả lỏng rồi thực hiện biểu cảm đã chọn. Thả lỏng trước lần kích hoạt tiếp theo."
+                  : "Mở Camera để nhận diện biểu cảm hoặc bấm Thử hiệu ứng trên ảnh mẫu."
+                : "Mẹo: Kéo trực tiếp sticker trên mặt để định vị, xoay và chỉnh cỡ"}
             </span>
           </div>
         </div>
@@ -1345,6 +1484,114 @@ export default function FilterStudio() {
                   <div className="fs-section">
                     <div className="fs-sec-title">
                       <span>Tinh chỉnh: {currentStk.name}</span>
+                    </div>
+
+                    <div className="fs-slider-row">
+                      <label>
+                        Kích hoạt khi
+                        <select
+                          className="fs-select"
+                          aria-label="Kích hoạt khi"
+                          value={normalizeReaction(currentStk.reaction)?.trigger || "none"}
+                          onChange={(e) => {
+                            const trigger = e.target.value;
+                            previewRef.current = null;
+                            setStickers((prev) =>
+                              prev.map((stk, i) =>
+                                i !== selectedStkIdx
+                                  ? stk
+                                  : {
+                                      ...stk,
+                                      reaction:
+                                        trigger === "none"
+                                          ? undefined
+                                          : {
+                                              ...(normalizeReaction(stk.reaction) || SMILE_BOUNCE),
+                                              trigger,
+                                            },
+                                    },
+                              ),
+                            );
+                          }}
+                        >
+                          <option value="none">Luôn hiển thị (tĩnh)</option>
+                          <option value="smile">Cười</option>
+                          <option value="mouthOpen">Há miệng</option>
+                          <option value="wink">Nháy một mắt</option>
+                        </select>
+                      </label>
+                      {normalizeReaction(currentStk.reaction) && (
+                        <>
+                          <label>
+                            Hiệu ứng
+                            <select
+                              className="fs-select"
+                              aria-label="Hiệu ứng"
+                              value={currentStk.reaction.effect}
+                              onChange={(e) => {
+                                const effect = e.target.value;
+                                previewRef.current = null;
+                                setStickers((prev) =>
+                                  prev.map((stk, i) =>
+                                    i !== selectedStkIdx
+                                      ? stk
+                                      : { ...stk, reaction: { ...stk.reaction, effect } },
+                                  ),
+                                );
+                              }}
+                            >
+                              <option value="bounce">Nảy nhẹ</option>
+                              <option value="float">Bay lên rồi mờ dần</option>
+                            </select>
+                          </label>
+                          <label>
+                            Độ nhạy: {Math.round((currentStk.reaction.sensitivity ?? 0.5) * 100)}%
+                            <input
+                              className="fs-range"
+                              type="range"
+                              aria-label="Độ nhạy biểu cảm"
+                              min="0"
+                              max="1"
+                              step="0.05"
+                              value={currentStk.reaction.sensitivity ?? 0.5}
+                              onChange={(e) => {
+                                const sensitivity = +e.target.value;
+                                previewRef.current = null;
+                                setStickers((prev) =>
+                                  prev.map((stk, i) =>
+                                    i !== selectedStkIdx
+                                      ? stk
+                                      : { ...stk, reaction: { ...stk.reaction, sensitivity } },
+                                  ),
+                                );
+                              }}
+                            />
+                          </label>
+                          <button
+                            className="fs-btn"
+                            type="button"
+                            disabled={!faceCount}
+                            onClick={() => {
+                              const startedAt = performance.now();
+                              const config = JSON.stringify(currentStk.reaction);
+                              previewRef.current = {
+                                id: currentStk.id,
+                                sample: (stk, now) =>
+                                  JSON.stringify(stk.reaction) === config
+                                    ? reactionAt(stk.reaction.effect, startedAt, now)
+                                    : null,
+                              };
+                            }}
+                          >
+                            Thử hiệu ứng
+                          </button>
+                          <small>
+                            {faceCount
+                              ? "Thử animation trên các khuôn mặt đang thấy; camera nhận diện biểu cảm thật."
+                              : "Cần ảnh hoặc camera có khuôn mặt để thử hiệu ứng."}
+                          </small>
+                        </>
+                      )}
                     </div>
 
                     <div className="fs-slider-row">
