@@ -236,8 +236,9 @@ export default function Booth({
     fltRef = useRef(null),
     cardsRef = useRef(null);
   const [sheet, setSheet] = useState(false);
-  /* bảng công cụ đang mở: 'frame' | 'beauty' | 'zoom' | '' (mặc định đóng hết cho khung ngắm sạch như app camera); more = mở rộng cột nút bên phải */
+  /* bảng công cụ đang mở: 'frame' | 'beauty' | 'zoom' | 'filter' | '' (mặc định đóng hết cho khung ngắm sạch như app camera); more = mở rộng cột nút bên phải */
   const [panel, setPanel] = useState("");
+  const [filterTab, setFilterTab] = useState("all"); /* danh mục filter kiểu TikTok: 'all' | 'ar' | 'color' */
   const [more, setMore] = useState(false);
   const [bgroup, setBgroup] = useState("skin"); /* nhóm làm đẹp đang xem */
   const [eyeKey, setEyeKey] =
@@ -253,10 +254,13 @@ export default function Booth({
     [events],
   );
   const [frameEvId, setFrameEvId] = useState("");
-  /* Trên desktop: lăn chuột (không cần giữ Shift) cuộn ngang các dải tràn ngang */
-  useWheelScrollX(fxRowRef);
-  useWheelScrollX(fltRowRef);
-  useWheelScrollX(fltRef);
+
+  const openFilterPanel = (tab = "all") => {
+    setFilterTab(tab);
+    setPanel((v) => (v === "filter" || v === "effect" ? "" : "filter"));
+  };
+
+  /* Trên desktop: lăn chuột (không cần giữ Shift) cuộn thẻ làm đẹp */
   useWheelScrollX(cardsRef);
 
   /* Tự động chọn sự kiện cho khung ảnh: ưu tiên sự kiện truyền từ URL (?su-kien=) → sự kiện đang diễn ra (live) → sự kiện gần nhất */
@@ -557,11 +561,11 @@ export default function Booth({
             dimmed: !u.beautyOn,
             badge: !u.beautyOn ? "TẮT" : null,
           })}
-          {rail("filter", "filters", "Bộ lọc", toggle("filter"), {
-            on: filterActive,
-            expanded: panel === "filter",
-            dot: filterActive,
-            dimmed: !filterActive,
+          {rail("filter", "filters", "Bộ lọc", () => openFilterPanel("all"), {
+            on: filterActive || effectActive,
+            expanded: panel === "filter" || panel === "effect",
+            dot: filterActive || effectActive,
+            dimmed: !filterActive && !effectActive,
           })}
           {more
             ? rail("rotate", "rotate", u.land ? "Ngang" : "Dọc", eng.toggleLand, {
@@ -591,13 +595,11 @@ export default function Booth({
                 <span className="bx-sheet-title">
                   {panel === "frame"
                     ? "Chọn khung ảnh"
-                    : panel === "filter"
-                      ? "Bộ lọc màu điện ảnh"
+                    : panel === "filter" || panel === "effect"
+                      ? "Chọn Filter & Hiệu ứng"
                       : panel === "beauty"
                         ? "Làm đẹp & Trang điểm"
-                        : panel === "effect"
-                          ? "Hiệu ứng AR & Filter"
-                          : "Thu phóng & Cắt ảnh"}
+                        : "Thu phóng & Cắt ảnh"}
                 </span>
                 <button
                   type="button"
@@ -608,84 +610,6 @@ export default function Booth({
                   <Icon name="check" size={14} />
                   <span>Xong</span>
                 </button>
-              </div>
-            </div>
-
-            <div className="bx-effects" hidden={panel !== "effect"}>
-              <div
-                className="bx-fx-row"
-                role="listbox"
-                aria-label="Chọn hiệu ứng AR & Filter"
-                ref={fxRowRef}
-              >
-                {effectsList.map((ef) => {
-                  const on = u.effect === ef.id;
-                  const pct = dlProgress[ef.id];
-                  const isDownloading = pct !== undefined;
-                  const downloaded = !ef.isCustom || isFilterDownloaded(ef.id);
-                  const dash = 88;
-                  const offset = dash - (dash * (pct || 0)) / 100;
-                  return (
-                    <button
-                      key={ef.id}
-                      type="button"
-                      role="option"
-                      aria-selected={on}
-                      className={cls("bx-fx-bubble", on && "on")}
-                      onClick={() => handleSelectEffect(ef)}
-                      title={ef.name + (!downloaded ? " (Bấm để tải hiệu ứng)" : "")}
-                      aria-label={ef.name}
-                    >
-                      <div className={cls("bx-fx-circle", ef.icon)}>
-                        {ef.icon === "sgt" ? (
-                          <span className="sgt-mark">SGT</span>
-                        ) : ef.icon === "sparkle" ? (
-                          <Icon name="sparkle" size={22} />
-                        ) : ef.icon === "natural" ? (
-                          <Icon name="leaf" size={22} />
-                        ) : ef.icon === "none" ? (
-                          <Icon name="ban" size={24} />
-                        ) : (
-                          <span className="bx-fx-emoji">{ef.icon}</span>
-                        )}
-                        {isDownloading ? (
-                          <span className="bx-fx-dl-overlay" aria-label={`Đang tải ${pct}%`}>
-                            <svg className="bx-fx-dl-spin" viewBox="0 0 34 34">
-                              <circle className="bg" cx="17" cy="17" r="14" />
-                              <circle
-                                className="fg"
-                                cx="17"
-                                cy="17"
-                                r="14"
-                                strokeDasharray={dash}
-                                strokeDashoffset={offset}
-                              />
-                            </svg>
-                          </span>
-                        ) : null}
-                      </div>
-                      {!downloaded && !isDownloading ? (
-                        <span className="bx-fx-dl-badge" title="Tải về từ đám mây">
-                          <Icon name="download" size={10} />
-                        </span>
-                      ) : null}
-                      <small className="bx-fx-name">{ef.name}</small>
-                    </button>
-                  );
-                })}
-                <a
-                  href="/filter"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="bx-fx-bubble bx-fx-create-btn"
-                  title="Tạo Filter mới"
-                  aria-label="Tạo Filter mới"
-                >
-                  <div className="bx-fx-circle create">
-                    <Icon name="plus" size={22} />
-                  </div>
-                  <small className="bx-fx-name">Tạo mới</small>
-                </a>
               </div>
             </div>
 
@@ -746,134 +670,193 @@ export default function Booth({
                 </label>
               ) : null}
             </div>
-            <div className="bx-filters" hidden={panel !== "filter"}>
-              <div className="bx-flt-head" style={{ marginBottom: 6 }}>
-                <span className="bx-flt-status">AR Filter & Hiệu ứng</span>
+
+            <div className="bx-filters" hidden={panel !== "filter" && panel !== "effect"}>
+              {/* Category Tabs kiểu TikTok */}
+              <div className="bx-flt-tabs" role="tablist" aria-label="Danh mục Filter">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={filterTab === "all"}
+                  className={cls("bx-flt-tab", filterTab === "all" && "active")}
+                  onClick={() => setFilterTab("all")}
+                >
+                  Tất cả ({effectsList.length + FILTERS.length - 1})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={filterTab === "ar"}
+                  className={cls("bx-flt-tab", filterTab === "ar" && "active")}
+                  onClick={() => setFilterTab("ar")}
+                >
+                  Hiệu ứng AR ({effectsList.length})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={filterTab === "color"}
+                  className={cls("bx-flt-tab", filterTab === "color" && "active")}
+                  onClick={() => setFilterTab("color")}
+                >
+                  Màu điện ảnh ({FILTERS.length})
+                </button>
                 <a
                   href="/filter"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="bx-flt-clear-btn"
-                  style={{ textDecoration: "none" }}
+                  className="bx-flt-create-link"
+                  title="Tạo Filter mới trên Odoo"
                 >
-                  <Icon name="plus" size={13} />
-                  <span>Tạo Filter</span>
+                  <Icon name="plus" size={12} />
+                  <span>Tạo mới</span>
                 </a>
               </div>
-              <div
-                className="bx-fx-row"
-                role="listbox"
-                aria-label="Chọn hiệu ứng AR & Filter"
-                style={{ marginBottom: 10 }}
-                ref={fltRowRef}
-              >
-                {effectsList.map((ef) => {
-                  const on = u.effect === ef.id;
-                  const pct = dlProgress[ef.id];
-                  const isDownloading = pct !== undefined;
-                  const downloaded = !ef.isCustom || isFilterDownloaded(ef.id);
-                  const dash = 88;
-                  const offset = dash - (dash * (pct || 0)) / 100;
-                  return (
+
+              {/* Slider độ mạnh bộ lọc màu khi đang bật */}
+              {u.flt !== "none" && (filterTab === "color" || filterTab === "all") ? (
+                <div className="bx-flt-slider-wrap">
+                  <div className="bx-flt-slider-head">
+                    <span>
+                      Độ mạnh màu <b>{FILTERS.find((f) => f[0] === u.flt)?.[1] || ""}</b>: <b>{u.fltA}%</b>
+                    </span>
                     <button
-                      key={ef.id}
                       type="button"
-                      role="option"
-                      aria-selected={on}
-                      className={cls("bx-fx-bubble", on && "on")}
-                      onClick={() => handleSelectEffect(ef)}
-                      title={ef.name + (!downloaded ? " (Bấm để tải hiệu ứng)" : "")}
-                      aria-label={ef.name}
+                      className="bx-flt-clear-btn"
+                      onClick={eng.clearFilter}
+                      title="Tắt bộ lọc màu"
                     >
-                      <div className={cls("bx-fx-circle", ef.icon)}>
-                        {ef.icon === "sgt" ? (
-                          <span className="sgt-mark">SGT</span>
-                        ) : ef.icon === "sparkle" ? (
-                          <Icon name="sparkle" size={22} />
-                        ) : ef.icon === "natural" ? (
-                          <Icon name="leaf" size={22} />
-                        ) : ef.icon === "none" ? (
-                          <Icon name="ban" size={24} />
-                        ) : (
-                          <span className="bx-fx-emoji">{ef.icon}</span>
-                        )}
-                        {isDownloading ? (
-                          <span className="bx-fx-dl-overlay" aria-label={`Đang tải ${pct}%`}>
-                            <svg className="bx-fx-dl-spin" viewBox="0 0 34 34">
-                              <circle className="bg" cx="17" cy="17" r="14" />
-                              <circle
-                                className="fg"
-                                cx="17"
-                                cy="17"
-                                r="14"
-                                strokeDasharray={dash}
-                                strokeDashoffset={offset}
-                              />
-                            </svg>
+                      <Icon name="x" size={12} />
+                      <span>Tắt màu</span>
+                    </button>
+                  </div>
+                  <div className="bx-bs">
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      step="1"
+                      value={u.fltA}
+                      aria-label="Độ mạnh bộ lọc"
+                      onChange={(e) => eng.setFilterAmt(+e.target.value)}
+                    />
+                    <output>{u.fltA}</output>
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Lưới dọc Vertical Grid cuộn mượt chuẩn TikTok */}
+              <div
+                className="bx-fx-grid"
+                role="listbox"
+                aria-label="Chọn hiệu ứng AR & Bộ lọc màu"
+              >
+                {/* Nút Tạo Filter Mới luôn ở đầu khi ở tab AR hoặc Tất cả */}
+                {filterTab === "all" || filterTab === "ar" ? (
+                  <a
+                    href="/filter"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="bx-fx-bubble bx-fx-create-btn"
+                    title="Tạo Filter mới trên Odoo"
+                    aria-label="Tạo Filter mới"
+                  >
+                    <div className="bx-fx-circle create">
+                      <Icon name="plus" size={22} />
+                    </div>
+                    <small className="bx-fx-name">Tạo Filter</small>
+                  </a>
+                ) : null}
+
+                {/* Danh sách Hiệu ứng AR */}
+                {(filterTab === "all" || filterTab === "ar") &&
+                  effectsList.map((ef) => {
+                    const on = u.effect === ef.id;
+                    const pct = dlProgress[ef.id];
+                    const isDownloading = pct !== undefined;
+                    const downloaded = !ef.isCustom || isFilterDownloaded(ef.id);
+                    const dash = 88;
+                    const offset = dash - (dash * (pct || 0)) / 100;
+                    return (
+                      <button
+                        key={"ef_" + ef.id}
+                        type="button"
+                        role="option"
+                        aria-selected={on}
+                        className={cls("bx-fx-bubble", on && "on")}
+                        onClick={() => handleSelectEffect(ef)}
+                        title={ef.name + (!downloaded ? " (Bấm để tải hiệu ứng)" : "")}
+                        aria-label={ef.name}
+                      >
+                        <div className={cls("bx-fx-circle", ef.icon)}>
+                          {ef.icon === "sgt" ? (
+                            <span className="sgt-mark">SGT</span>
+                          ) : ef.icon === "sparkle" ? (
+                            <Icon name="sparkle" size={22} />
+                          ) : ef.icon === "natural" ? (
+                            <Icon name="leaf" size={22} />
+                          ) : ef.icon === "none" ? (
+                            <Icon name="ban" size={24} />
+                          ) : (
+                            <span className="bx-fx-emoji">{ef.icon}</span>
+                          )}
+                          {isDownloading ? (
+                            <span className="bx-fx-dl-overlay" aria-label={`Đang tải ${pct}%`}>
+                              <svg className="bx-fx-dl-spin" viewBox="0 0 34 34">
+                                <circle className="bg" cx="17" cy="17" r="14" />
+                                <circle
+                                  className="fg"
+                                  cx="17"
+                                  cy="17"
+                                  r="14"
+                                  strokeDasharray={dash}
+                                  strokeDashoffset={offset}
+                                />
+                              </svg>
+                            </span>
+                          ) : null}
+                        </div>
+                        {!downloaded && !isDownloading ? (
+                          <span className="bx-fx-dl-badge" title="Tải về từ đám mây">
+                            <Icon name="download" size={10} />
                           </span>
                         ) : null}
-                      </div>
-                      {!downloaded && !isDownloading ? (
-                        <span className="bx-fx-dl-badge" title="Tải về từ đám mây">
-                          <Icon name="download" size={10} />
-                        </span>
-                      ) : null}
-                      <small className="bx-fx-name">{ef.name}</small>
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="bx-flt-head">
-                <span className="bx-flt-status">
-                  {filterActive ? "Đang bật bộ lọc màu" : "Bộ lọc màu điện ảnh"}
-                </span>
-                {u.flt !== "none" ? (
-                  <button
-                    type="button"
-                    className="bx-flt-clear-btn"
-                    onClick={eng.clearFilter}
-                    title="Tắt bộ lọc màu"
-                  >
-                    <Icon name="x" size={13} />
-                    <span>Tắt bộ lọc</span>
-                  </button>
+                        <small className="bx-fx-name">{ef.name}</small>
+                      </button>
+                    );
+                  })}
+
+                {/* Header phân cách nếu xem Tất cả */}
+                {filterTab === "all" ? (
+                  <div className="bx-flt-sec-title">Bộ lọc màu điện ảnh</div>
                 ) : null}
-              </div>
-              <div className="bx-flt" role="listbox" aria-label="Bộ lọc màu" ref={fltRef}>
-                {FILTERS.map(([k, t, , sw]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    role="option"
-                    aria-selected={u.flt === k}
-                    className={u.flt === k ? "on" : undefined}
-                    onClick={() => eng.setFilter(k)}
-                  >
-                    <i
-                      style={{
-                        background:
-                          k === "none"
-                            ? "rgba(255,255,255,0.08)"
-                            : `linear-gradient(135deg, ${sw[0]}, ${sw[1]})`,
-                      }}
+
+                {/* Danh sách Bộ lọc màu */}
+                {(filterTab === "all" || filterTab === "color") &&
+                  FILTERS.map(([k, t, , sw]) => (
+                    <button
+                      key={"flt_" + k}
+                      type="button"
+                      role="option"
+                      aria-selected={u.flt === k}
+                      className={cls("bx-flt-item", u.flt === k && "on")}
+                      onClick={() => eng.setFilter(k)}
+                      title={t}
+                      aria-label={t}
                     >
-                      {k === "none" ? <Icon name="ban" size={14} /> : null}
-                    </i>
-                    {t}
-                  </button>
-                ))}
-              </div>
-              <div className="bx-bs" hidden={u.flt === "none"}>
-                <input
-                  type="range"
-                  min="0"
-                  max="100"
-                  step="1"
-                  value={u.fltA}
-                  aria-label="Độ mạnh bộ lọc"
-                  onChange={(e) => eng.setFilterAmt(+e.target.value)}
-                />
-                <output>{u.fltA}</output>
+                      <i
+                        style={{
+                          background:
+                            k === "none"
+                              ? "rgba(255,255,255,0.08)"
+                              : `linear-gradient(135deg, ${sw[0]}, ${sw[1]})`,
+                        }}
+                      >
+                        {k === "none" ? <Icon name="ban" size={16} /> : null}
+                      </i>
+                      <small className="bx-flt-name">{t}</small>
+                    </button>
+                  ))}
               </div>
             </div>
             <div className="bx-beauty" hidden={panel !== "beauty"}>
@@ -1098,12 +1081,16 @@ export default function Booth({
               <i />
             </button>
             <button
-              className={cls("bx-fx-btn", effectActive && "active")}
+              className={cls(
+                "bx-fx-btn",
+                (effectActive || filterActive) && "active",
+                (panel === "filter" || panel === "effect") && "open",
+              )}
               type="button"
               aria-label="Hiệu ứng AR & Filter"
               title="Hiệu ứng"
               disabled={u.rec}
-              onClick={toggle("effect")}
+              onClick={() => openFilterPanel("ar")}
             >
               <span className="bx-fx-thumb">
                 {u.effect === "saigontrade" ? (

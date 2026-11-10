@@ -536,6 +536,12 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
       (rawCldUrl
         ? cldTransform(rawCldUrl, "c_limit,w_800,h_800,f_auto,q_auto")
         : imgUrl("media", m.id, "image_800", m.write_date));
+    const uploaderId = Array.isArray(m.uploaded_by)
+      ? m.uploaded_by[0]
+      : m.uploaded_by || null;
+    const uploaderName = Array.isArray(m.uploaded_by)
+      ? m.uploaded_by[1]
+      : (typeof m.uploaded_by === "string" ? m.uploaded_by : "");
     return {
       id: String(m.id),
       type: vid ? "video" : "photo",
@@ -1296,7 +1302,7 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
       let cfg = {};
       try {
         cfg = JSON.parse(it.description || "{}");
-      } catch (e) {}
+      } catch (e) { }
       const rawTitle = String(it.name || cfg.caption || "Bài viết Reel").trim();
       return {
         ...cfg,
@@ -1311,13 +1317,13 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
           cfg.photos ||
           (it.poster_url
             ? [
-                {
-                  id: "p_" + it.id,
-                  src: it.poster_url,
-                  thumb: it.poster_thumb_url || it.poster_url,
-                  type: "photo",
-                },
-              ]
+              {
+                id: "p_" + it.id,
+                src: it.poster_url,
+                thumb: it.poster_thumb_url || it.poster_url,
+                type: "photo",
+              },
+            ]
             : []),
         likes: Array.isArray(cfg.likes) ? cfg.likes : [],
         comments: Array.isArray(cfg.comments) ? cfg.comments : [],
