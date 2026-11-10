@@ -12,6 +12,7 @@ import { isoWeek } from './frames.js';
 import { FILTERS } from './filters.js';
 import { LOOKS } from './looks.js';
 import { EFFECTS, getAllEffects } from './effects.js';
+import { syncRemoteFilters, isFilterDownloaded, downloadFilterAssets } from '../filter/filterStorage.js';
 import { thumb } from './thumbs.js';
 import { onFaceNote } from './face.js';
 import { sfx } from './sfx.js';
@@ -135,6 +136,7 @@ export default function Booth({ open, mode, seq, title, onClose, say, events = [
   const [eyeKey, setEyeKey] = useState('lash');   /* mục mắt xem gần nhất (bấm "Chi tiết mắt" thì mở lại mục này) */
   const [shared, setShared] = useState(null);   /* { url: kết quả đã chia sẻ, event } để không gửi trùng */
   const [effectsList, setEffectsList] = useState(() => getAllEffects());
+  const [dlProgress, setDlProgress] = useState({}); /* { [filterId]: pct (0..100) } khi đang tải filter kiểu TikTok */
   const sortedEvents = useMemo(() => [...events].sort((a, b) => (b.start || '').localeCompare(a.start || '')).slice(0, 40), [events]);
   const [frameEvId, setFrameEvId] = useState('');
 
@@ -162,13 +164,44 @@ export default function Booth({ open, mode, seq, title, onClose, say, events = [
 
   useEffect(() => {
     const onUpd = () => setEffectsList(getAllEffects());
+    const onFocus = () => syncRemoteFilters();
     window.addEventListener('sgt_custom_filters_updated', onUpd);
     window.addEventListener('storage', onUpd);
+    window.addEventListener('focus', onFocus);
+    syncRemoteFilters();
     return () => {
       window.removeEventListener('sgt_custom_filters_updated', onUpd);
       window.removeEventListener('storage', onUpd);
+      window.removeEventListener('focus', onFocus);
     };
   }, []);
+
+  /* Khi mở Booth hoặc mở bảng Hiệu ứng / Bộ lọc → tự đồng bộ danh sách filter mới nhất từ Odoo */
+  useEffect(() => {
+    if (open || panel === 'effect' || panel === 'filter') syncRemoteFilters();
+  }, [open, panel]);
+
+  /* Chọn hiệu ứng theo chuẩn TikTok: nếu chưa tải về máy thì hiện vòng xoay tải gói sticker PNG từ Cloudinary rồi áp dụng */
+  const handleSelectEffect = async ef => {
+    if (!ef) return;
+    if (!ef.isCustom || isFilterDownloaded(ef.id)) {
+      await downloadFilterAssets(ef);
+      eng.setEffect(ef.id);
+      return;
+    }
+    if (dlProgress[ef.id] !== undefined) return;
+    setDlProgress(prev => ({ ...prev, [ef.id]: 10 }));
+    await downloadFilterAssets(ef, pct => {
+      setDlProgress(prev => ({ ...prev, [ef.id]: pct }));
+    });
+    setDlProgress(prev => {
+      const next = { ...prev };
+      delete next[ef.id];
+      return next;
+    });
+    setEffectsList(getAllEffects());
+    eng.setEffect(ef.id);
+  };
 
   const closeFn = useRef(onClose), sheetRef = useRef(false);
   closeFn.current = onClose;
@@ -232,7 +265,7 @@ export default function Booth({ open, mode, seq, title, onClose, say, events = [
   const beautyActive = u.beautyOn && hasBeautyLevel;
   const filterActive = u.flt && u.flt !== 'none' && u.fltA > 0;
   const effectActive = u.effect && u.effect !== 'none';
-  const curEffect = EFFECTS.find(e => e.id === u.effect) || EFFECTS[0];
+  const curEffect = effectsList.find(e => e.id === u.effect) || effectsList[0];
 
   /* nút trên cột dọc bên phải (kiểu TikTok): biểu tượng + nhãn nhỏ, huy hiệu (vd 3s) nếu có */
   const rail = (key, icon, label, onClick, o = {}) => (
@@ -321,6 +354,11 @@ export default function Booth({ open, mode, seq, title, onClose, say, events = [
               <div className="bx-fx-row" role="listbox" aria-label="Chọn hiệu ứng AR & Filter">
                 {effectsList.map(ef => {
                   const on = u.effect === ef.id;
+                  const pct = dlProgress[ef.id];
+                  const isDownloading = pct !== undefined;
+                  const downloaded = !ef.isCustom || isFilterDownloaded(ef.id);
+                  const dash = 88;
+                  const offset = dash - (dash * (pct || 0)) / 100;
                   return (
                     <button
                       key={ef.id}
@@ -328,8 +366,8 @@ export default function Booth({ open, mode, seq, title, onClose, say, events = [
                       role="option"
                       aria-selected={on}
                       className={cls('bx-fx-bubble', on && 'on')}
-                      onClick={() => eng.setEffect(ef.id)}
-                      title={ef.name}
+                      onClick={() => handleSelectEffect(ef)}
+                      title={ef.name + (!downloaded ? ' (Bấm để tải hiệu ứng)' : '')}
                       aria-label={ef.name}
                     >
                       <div className={cls('bx-fx-circle', ef.icon)}>
@@ -344,7 +382,21 @@ export default function Booth({ open, mode, seq, title, onClose, say, events = [
                         ) : (
                           <span className="bx-fx-emoji">{ef.icon}</span>
                         )}
+                        {isDownloading ? (
+                          <span className="bx-fx-dl-overlay" aria-label={`Đang tải ${pct}%`}>
+                            <svg className="bx-fx-dl-spin" viewBox="0 0 34 34">
+                              <circle className="bg" cx="17" cy="17" r="14" />
+                              <circle className="fg" cx="17" cy="17" r="14" strokeDasharray={dash} strokeDashoffset={offset} />
+                            </svg>
+                          </span>
+                        ) : null}
                       </div>
+                      {!downloaded && !isDownloading ? (
+                        <span className="bx-fx-dl-badge" title="Tải về từ đám mây">
+                          <Icon name="download" size={10} />
+                        </span>
+                      ) : null}
+                      <small className="bx-fx-name">{ef.name}</small>
                     </button>
                   );
                 })}
@@ -359,6 +411,7 @@ export default function Booth({ open, mode, seq, title, onClose, say, events = [
                   <div className="bx-fx-circle create">
                     <Icon name="plus" size={22} />
                   </div>
+                  <small className="bx-fx-name">Tạo mới</small>
                 </a>
               </div>
             </div>
@@ -389,8 +442,64 @@ export default function Booth({ open, mode, seq, title, onClose, say, events = [
               ) : null}
             </div>
             <div className="bx-filters" hidden={panel !== 'filter'}>
+              <div className="bx-flt-head" style={{ marginBottom: 6 }}>
+                <span className="bx-flt-status">AR Filter & Hiệu ứng</span>
+                <a href="/filter" target="_blank" rel="noopener noreferrer" className="bx-flt-clear-btn" style={{ textDecoration: 'none' }}>
+                  <Icon name="plus" size={13} /><span>Tạo Filter</span>
+                </a>
+              </div>
+              <div className="bx-fx-row" role="listbox" aria-label="Chọn hiệu ứng AR & Filter" style={{ marginBottom: 10 }}>
+                {effectsList.map(ef => {
+                  const on = u.effect === ef.id;
+                  const pct = dlProgress[ef.id];
+                  const isDownloading = pct !== undefined;
+                  const downloaded = !ef.isCustom || isFilterDownloaded(ef.id);
+                  const dash = 88;
+                  const offset = dash - (dash * (pct || 0)) / 100;
+                  return (
+                    <button
+                      key={ef.id}
+                      type="button"
+                      role="option"
+                      aria-selected={on}
+                      className={cls('bx-fx-bubble', on && 'on')}
+                      onClick={() => handleSelectEffect(ef)}
+                      title={ef.name + (!downloaded ? ' (Bấm để tải hiệu ứng)' : '')}
+                      aria-label={ef.name}
+                    >
+                      <div className={cls('bx-fx-circle', ef.icon)}>
+                        {ef.icon === 'sgt' ? (
+                          <span className="sgt-mark">SGT</span>
+                        ) : ef.icon === 'sparkle' ? (
+                          <Icon name="sparkle" size={22} />
+                        ) : ef.icon === 'natural' ? (
+                          <Icon name="leaf" size={22} />
+                        ) : ef.icon === 'none' ? (
+                          <Icon name="ban" size={24} />
+                        ) : (
+                          <span className="bx-fx-emoji">{ef.icon}</span>
+                        )}
+                        {isDownloading ? (
+                          <span className="bx-fx-dl-overlay" aria-label={`Đang tải ${pct}%`}>
+                            <svg className="bx-fx-dl-spin" viewBox="0 0 34 34">
+                              <circle className="bg" cx="17" cy="17" r="14" />
+                              <circle className="fg" cx="17" cy="17" r="14" strokeDasharray={dash} strokeDashoffset={offset} />
+                            </svg>
+                          </span>
+                        ) : null}
+                      </div>
+                      {!downloaded && !isDownloading ? (
+                        <span className="bx-fx-dl-badge" title="Tải về từ đám mây">
+                          <Icon name="download" size={10} />
+                        </span>
+                      ) : null}
+                      <small className="bx-fx-name">{ef.name}</small>
+                    </button>
+                  );
+                })}
+              </div>
               <div className="bx-flt-head">
-                <span className="bx-flt-status">{filterActive ? 'Đang bật bộ lọc màu' : 'Chưa áp dụng bộ lọc'}</span>
+                <span className="bx-flt-status">{filterActive ? 'Đang bật bộ lọc màu' : 'Bộ lọc màu điện ảnh'}</span>
                 {u.flt !== 'none' ? (
                   <button type="button" className="bx-flt-clear-btn" onClick={eng.clearFilter} title="Tắt bộ lọc màu">
                     <Icon name="x" size={13} /><span>Tắt bộ lọc</span>

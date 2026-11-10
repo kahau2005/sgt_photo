@@ -26,13 +26,32 @@ export function getCachedImage(src) {
   let entry = imgCache.get(src);
   if (!entry) {
     const im = new Image();
-    im.crossOrigin = 'anonymous';
+    if (!src.startsWith('data:')) im.crossOrigin = 'anonymous';
+    entry = { im, ready: false, waiters: [] };
+    im.onload = () => {
+      entry.ready = true;
+      entry.waiters.splice(0).forEach(fn => fn(im));
+    };
+    im.onerror = () => {
+      entry.waiters.splice(0).forEach(fn => fn(null));
+    };
     im.src = src;
-    entry = { im, ready: false };
-    im.onload = () => { entry.ready = true; };
     imgCache.set(src, entry);
   }
   return entry.ready ? entry.im : null;
+}
+
+/** Tải trước (preload) ảnh sticker PNG từ Cloudinary về bộ nhớ đệm kiểu TikTok */
+export function preloadStickerImage(src) {
+  if (!src) return Promise.resolve(null);
+  let entry = imgCache.get(src);
+  if (entry && entry.ready) return Promise.resolve(entry.im);
+  if (!entry) getCachedImage(src);
+  entry = imgCache.get(src);
+  if (!entry || entry.ready) return Promise.resolve(entry ? entry.im : null);
+  return new Promise(resolve => {
+    entry.waiters.push(resolve);
+  });
 }
 
 function getEmojiSprite(emoji) {
@@ -113,7 +132,12 @@ function drawSingleSticker(c, stk, x, y, baseSize, faceAngle, mirror) {
   } else if (stk.url) {
     const img = getCachedImage(stk.url);
     if (img) {
-      c.drawImage(img, -size * 0.5, -size * 0.5, size, size);
+      const nw = img.naturalWidth || img.width || 1;
+      const nh = img.naturalHeight || img.height || 1;
+      const maxD = Math.max(nw, nh) || 1;
+      const dw = size * (nw / maxD);
+      const dh = size * (nh / maxD);
+      c.drawImage(img, -dw * 0.5, -dh * 0.5, dw, dh);
     }
   }
 

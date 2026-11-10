@@ -166,11 +166,13 @@ def upload_bytes(env, raw_bytes, filename='file', resource_type='image', subfold
 
     if resource_type == 'image' and raw_bytes:
         try:
+            is_png_or_sticker = (subfolder == 'stickers') or raw_bytes[:8] == b'\x89PNG\r\n\x1a\n' or (raw_bytes[:4] == b'RIFF' and raw_bytes[8:12] == b'WEBP')
+            out_fmt = None if (is_png_or_sticker and len(raw_bytes) <= IMAGE_MAX_BYTES) else 'JPEG'
             raw_bytes = image_process(
                 raw_bytes,
                 size=(max_dim, max_dim),
                 quality=88 if len(raw_bytes) <= IMAGE_MAX_BYTES else 82,
-                output_format='JPEG' if len(raw_bytes) > IMAGE_MAX_BYTES else None,
+                output_format=out_fmt,
             )
             if len(raw_bytes) > IMAGE_MAX_BYTES:
                 raw_bytes = image_process(raw_bytes, size=(2048, 2048), quality=78, output_format='JPEG')

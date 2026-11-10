@@ -14,9 +14,15 @@ import { filterMatrix } from '../booth/filters.js';
 import {
   getCustomFilters,
   saveCustomFilter,
+  saveFilterToOdoo,
   deleteCustomFilter,
   exportFiltersJson,
   importFiltersJson,
+  syncRemoteFilters,
+  uploadStickerToCloudinary,
+  generateAutoFilter,
+  isFilterDownloaded,
+  downloadFilterAssets,
 } from './filterStorage.js';
 
 // Danh mục Sticker chia theo nhóm trực quan
@@ -169,6 +175,20 @@ export default function FilterStudio() {
   const [compareBefore, setCompareBefore] = useState(false);
   const [toast, setToast] = useState('');
   const [savedList, setSavedList] = useState(() => getCustomFilters());
+  const [savingOdoo, setSavingOdoo] = useState(false);
+  const [uploadingStk, setUploadingStk] = useState(false);
+  const [dlFilterId, setDlFilterId] = useState('');
+  const [dlPct, setDlPct] = useState(0);
+
+  // Đồng bộ danh sách bộ lọc từ Odoo khi mở Filter Studio
+  useEffect(() => {
+    const onUpd = () => setSavedList(getCustomFilters());
+    window.addEventListener('sgt_custom_filters_updated', onUpd);
+    syncRemoteFilters().then(list => {
+      if (Array.isArray(list)) setSavedList(list);
+    });
+    return () => window.removeEventListener('sgt_custom_filters_updated', onUpd);
+  }, []);
 
   // Refs
   const canvasRef = useRef(null);
@@ -219,7 +239,7 @@ export default function FilterStudio() {
         streamRef.current = s;
         if (videoRef.current) {
           videoRef.current.srcObject = s;
-          videoRef.current.play().catch(() => {});
+          videoRef.current.play().catch(() => { });
         }
       }).catch(err => {
         console.warn('Không thể mở camera, chuyển sang demo:', err);
@@ -294,7 +314,7 @@ export default function FilterStudio() {
                   setFaceCount(res.faces.length); // Chỉ set state khi số lượng mặt thay đổi thực sự
                 }
               }
-            } catch (e) {}
+            } catch (e) { }
           }
 
           // 2. Nội suy điểm mốc mềm (Lerp 60 FPS) giúp bám mặt & sticker mượt như nhung
@@ -346,7 +366,7 @@ export default function FilterStudio() {
                 fx: (col.flt && col.flt !== 'none') ? (col.fltA || 0) / 100 : 0,
                 ev: col.ev || 0,
               });
-            } catch (err) {}
+            } catch (err) { }
 
             if (outCv) {
               c.drawImage(outCv, 0, 0, sw, sh);
@@ -532,32 +552,90 @@ export default function FilterStudio() {
     e.target.value = '';
   };
 
-  // Tải tệp PNG sticker từ máy
-  const handleUploadCustomSticker = e => {
+  // Tải tệp PNG sticker từ máy → đẩy thẳng lên Cloudinary
+  const handleUploadCustomSticker = async e => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = ev => {
+    const stkName = file.name.replace(/\.[^/.]+$/, '');
+    const stkId = 'stk_custom_' + Date.now().toString(36);
+    setUploadingStk(true);
+    showToast('Đang tải sticker PNG lên Cloudinary...');
+    try {
+      const uploaded = await uploadStickerToCloudinary(file);
       const newStk = {
-        id: 'stk_custom_' + Date.now().toString(36),
-        name: file.name.replace(/\.[^/.]+$/, ''),
+        id: stkId,
+        name: stkName,
         type: 'image',
-        url: ev.target.result,
+        url: uploaded.url,
+        public_id: uploaded.public_id,
+        width: uploaded.width,
+        height: uploaded.height,
         anchor: 'cheeks',
         scale: 1,
         rotation: 0,
         opacity: 1,
       };
-      setStickers(prev => [...prev, newStk]);
-      setSelectedStkIdx(stickers.length);
-      showToast('Đã tải ảnh sticker lên!');
-    };
-    reader.readAsDataURL(file);
-    e.target.value = '';
+      setStickers(prev => {
+        const next = [...prev, newStk];
+        setSelectedStkIdx(next.length - 1);
+        return next;
+      });
+      showToast('Đã lưu ảnh sticker PNG lên Cloudinary!');
+    } catch (err) {
+      // Dự phòng đọc Base64 để vẫn hiện trên canvas và sẽ tự đẩy lên Cloudinary khi bấm Lưu Bộ Lọc
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const newStk = {
+          id: stkId,
+          name: stkName,
+          type: 'image',
+          url: ev.target.result,
+          anchor: 'cheeks',
+          scale: 1,
+          rotation: 0,
+          opacity: 1,
+        };
+        setStickers(prev => {
+          const next = [...prev, newStk];
+          setSelectedStkIdx(next.length - 1);
+          return next;
+        });
+        showToast('Đã nạp sticker (sẽ đẩy lên Cloudinary khi Lưu Bộ Lọc)');
+      };
+      reader.readAsDataURL(file);
+    } finally {
+      setUploadingStk(false);
+    }
+  };
+
+  // Đặt lại để tạo một Filter mới tinh
+  const handleResetNewFilter = () => {
+    setFilterId('filter_' + Date.now().toString(36));
+    setFilterName('Bộ Lọc SGT Mới');
+    setFilterIcon('✨');
+    setStickers([]);
+    setBeauty({
+      smooth: 55,
+      bright: 25,
+      rosy: 30,
+      glow: 20,
+      slim: 15,
+      eyes: 12,
+      lip: 20,
+      blush: 30,
+      tone: 'cream',
+      temp: 0,
+    });
+    setLook({ lip: 'rose', blush: 'round' });
+    setColor({ ev: 0.1, flt: 'none', fltA: 0 });
+    setSelectedStkIdx(-1);
+    showToast('Đã tạo khung bộ lọc mới! Hãy tuỳ chỉnh rồi bấm Upload Filter.');
   };
 
   // Áp dụng bộ lọc mẫu 1-chạm (Template)
   const handleApplyTemplate = tpl => {
+    setFilterId('filter_' + Date.now().toString(36));
     setFilterName(tpl.name);
     setFilterIcon(tpl.icon);
     setStickers(tpl.stickers || []);
@@ -568,8 +646,9 @@ export default function FilterStudio() {
     showToast(`Đã áp dụng mẫu: ${tpl.name}`);
   };
 
-  // Lưu bộ lọc vào LocalStorage
-  const handleSaveFilter = () => {
+  // Upload bộ lọc vừa tạo lên Odoo (& đẩy sticker PNG lên Cloudinary)
+  const handleUploadFilter = async () => {
+    if (savingOdoo) return;
     const filterObj = {
       id: filterId,
       name: filterName.trim() || 'Bộ lọc chưa đặt tên',
@@ -579,10 +658,21 @@ export default function FilterStudio() {
       look,
       color,
     };
-    const ok = saveCustomFilter(filterObj);
-    if (ok) {
+    setSavingOdoo(true);
+    showToast('Đang upload Filter vào Odoo & Cloudinary...');
+    try {
+      const saved = await saveFilterToOdoo(filterObj);
+      if (Array.isArray(saved.stickers)) setStickers(saved.stickers);
       setSavedList(getCustomFilters());
-      showToast('Đã lưu bộ lọc thành công! Vào Booth để dùng ngay.');
+      // Cấp ID mới để lần bấm Upload Filter tiếp theo tạo bản mới (trừ khi chọn sửa từ tab Đã Lưu)
+      setFilterId('filter_' + Date.now().toString(36));
+      showToast(`Đã upload filter “${saved.name}” lên Odoo & Cloudinary thành công!`);
+    } catch (err) {
+      saveCustomFilter(filterObj);
+      setSavedList(getCustomFilters());
+      showToast(err.message || 'Đã lưu tạm cục bộ.');
+    } finally {
+      setSavingOdoo(false);
     }
   };
 
@@ -599,16 +689,24 @@ export default function FilterStudio() {
     showToast('Đã xuất tệp JSON cấu hình bộ lọc!');
   };
 
-  // Nhập file JSON
+  // Nhập file JSON và tự động upload lên Odoo + Cloudinary
   const handleImportJson = e => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = ev => {
+    reader.onload = async ev => {
       const res = importFiltersJson(ev.target.result);
       if (res.success) {
+        const list = getCustomFilters();
+        setSavedList(list);
+        showToast(`Đang upload ${res.count} bộ lọc lên Odoo & Cloudinary...`);
+        for (const item of list) {
+          if (item.status !== 'odoo') {
+            try { await saveFilterToOdoo(item); } catch { }
+          }
+        }
         setSavedList(getCustomFilters());
-        showToast(`Nhập thành công ${res.count} bộ lọc!`);
+        showToast(`Đã nhập & upload ${res.count} bộ lọc lên Odoo!`);
       } else {
         alert('Lỗi nạp tệp: ' + res.error);
       }
@@ -617,8 +715,18 @@ export default function FilterStudio() {
     e.target.value = '';
   };
 
-  // Áp dụng filter đã lưu
-  const handleLoadSaved = f => {
+  // Áp dụng filter đã lưu (tải về kiểu TikTok nếu chưa có trong bộ nhớ máy)
+  const handleLoadSaved = async f => {
+    if (!f || dlFilterId) return;
+    if (!isFilterDownloaded(f.id)) {
+      setDlFilterId(f.id);
+      setDlPct(10);
+      await downloadFilterAssets(f, pct => setDlPct(pct));
+      setDlFilterId('');
+      setDlPct(0);
+    } else {
+      await downloadFilterAssets(f);
+    }
     setFilterId(f.id);
     setFilterName(f.name);
     setFilterIcon(f.icon || '✨');
@@ -626,7 +734,7 @@ export default function FilterStudio() {
     if (f.beauty) setBeauty(f.beauty);
     if (f.look) setLook(f.look);
     if (f.color) setColor(f.color);
-    showToast(`Đã mở: ${f.name}`);
+    showToast(`Đã tải & áp dụng: ${f.name}`);
   };
 
   const currentStk = stickers[selectedStkIdx];
@@ -678,20 +786,36 @@ export default function FilterStudio() {
             <span>{compareBefore ? 'Đang xem ảnh gốc' : 'Giữ xem gốc'}</span>
           </button>
 
+          <button
+            type="button"
+            className="fs-btn"
+            onClick={handleResetNewFilter}
+            title="Làm mới để thiết kế bộ lọc mới"
+          >
+            <Icon name="plus" size={14} />
+            <span>Tạo Mới</span>
+          </button>
+
           <label className="fs-btn" title="Nhập cấu hình từ máy">
-            <Icon name="upload" size={14} />
-            <span>Nhập</span>
+            <Icon name="folder" size={14} />
+            <span>Nhập JSON</span>
             <input type="file" accept=".json" style={{ display: 'none' }} onChange={handleImportJson} />
           </label>
 
           <button type="button" className="fs-btn" onClick={handleExportJson} title="Xuất tệp JSON">
             <Icon name="download" size={14} />
-            <span>Xuất</span>
+            <span>Xuất JSON</span>
           </button>
 
-          <button type="button" className="fs-btn primary" onClick={handleSaveFilter}>
-            <Icon name="check" size={14} />
-            <span>Lưu Bộ Lọc</span>
+          <button
+            type="button"
+            className="fs-btn primary"
+            onClick={handleUploadFilter}
+            disabled={savingOdoo || uploadingStk}
+            title="Upload bộ lọc vừa tạo lên Odoo và lưu sticker PNG lên Cloudinary"
+          >
+            <Icon name="upload" size={14} />
+            <span>{savingOdoo ? 'Đang Upload...' : 'Upload Filter'}</span>
           </button>
 
           <a href="/" className="fs-btn" title="Mở Photo Booth thử nghiệm">
@@ -712,8 +836,8 @@ export default function FilterStudio() {
               {faceState() === 2
                 ? `Đã nhận diện: ${faceCount} khuôn mặt`
                 : faceState() === 1
-                ? 'Đang nạp AI...'
-                : 'Chưa thấy mặt'}
+                  ? 'Đang nạp AI...'
+                  : 'Chưa thấy mặt'}
             </span>
           </div>
 
@@ -841,9 +965,9 @@ export default function FilterStudio() {
                 <div className="fs-section">
                   <div className="fs-sec-title">
                     <span>Thư Viện Sticker Bấm Thêm</span>
-                    <label className="fs-btn" style={{ padding: '3px 8px', fontSize: 11 }}>
-                      + Tải PNG
-                      <input type="file" accept="image/png,image/webp" style={{ display: 'none' }} onChange={handleUploadCustomSticker} />
+                    <label className="fs-btn" style={{ padding: '3px 8px', fontSize: 11, opacity: uploadingStk ? 0.6 : 1 }}>
+                      {uploadingStk ? 'Đang tải PNG...' : '+ Tải PNG (Cloudinary)'}
+                      <input type="file" accept="image/png,image/webp" disabled={uploadingStk} style={{ display: 'none' }} onChange={handleUploadCustomSticker} />
                     </label>
                   </div>
 
@@ -1336,52 +1460,111 @@ export default function FilterStudio() {
             {activeTab === 'myFilters' && (
               <div className="fs-section">
                 <div className="fs-sec-title">
-                  <span>Kho Bộ Lọc Đã Lưu ({savedList.length})</span>
+                  <span>Kho Bộ Lọc Trên Odoo ({savedList.length})</span>
+                  <button
+                    type="button"
+                    className="fs-btn"
+                    style={{ padding: '3px 8px', fontSize: 11 }}
+                    onClick={() => syncRemoteFilters().then(list => setSavedList(list))}
+                  >
+                    Đồng bộ Odoo
+                  </button>
                 </div>
 
                 {savedList.length === 0 ? (
                   <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', textAlign: 'center', padding: '16px 0' }}>
-                    Chưa có bộ lọc nào được lưu. Hãy bấm "Lưu Bộ Lọc" ở góc phải trên!
+                    Chưa có bộ lọc nào được lưu. Thiết kế xong hãy bấm "Upload Filter"!
                   </div>
                 ) : (
-                  savedList.map(f => (
-                    <div
-                      key={f.id}
-                      className={`fs-layer-card ${filterId === f.id ? 'selected' : ''}`}
-                      onClick={() => handleLoadSaved(f)}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <span style={{ fontSize: 24 }}>{f.icon || '✨'}</span>
-                        <div>
-                          <div style={{ fontSize: 13, fontWeight: 700 }}>{f.name}</div>
-                          <div style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.5)' }}>
-                            {f.stickers?.length || 0} sticker · {f.status === 'published' ? 'Đã duyệt' : 'Cục bộ'}
+                  savedList.map(f => {
+                    const downloaded = isFilterDownloaded(f.id);
+                    const isDownloading = dlFilterId === f.id;
+                    return (
+                      <div
+                        key={f.id}
+                        className={`fs-layer-card ${filterId === f.id ? 'selected' : ''}`}
+                        onClick={() => handleLoadSaved(f)}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <span style={{ fontSize: 24, position: 'relative', display: 'inline-grid', placeItems: 'center', width: 36, height: 36, borderRadius: '50%', background: 'rgba(255,255,255,0.08)' }}>
+                            {f.icon || '✨'}
+                            {!downloaded && !isDownloading ? (
+                              <span style={{ position: 'absolute', right: -2, bottom: -2, width: 15, height: 15, borderRadius: '50%', background: '#111', border: '1px solid rgba(255,255,255,0.7)', display: 'grid', placeItems: 'center' }} title="Bấm để tải từ đám mây">
+                                <Icon name="download" size={9} />
+                              </span>
+                            ) : null}
+                          </span>
+                          <div>
+                            <div style={{ fontSize: 13, fontWeight: 700 }}>{f.name}</div>
+                            <div style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.5)' }}>
+                              {isDownloading
+                                ? `Đang tải về máy ${dlPct}%...`
+                                : `${f.stickers?.length || 0} sticker · ${f.status === 'odoo' ? 'Đã upload Odoo' : 'Chưa upload'}${!downloaded ? ' · Chưa tải về' : ' · Đã tải sẵn'}`}
+                            </div>
                           </div>
                         </div>
-                      </div>
 
-                      <div style={{ display: 'flex', gap: 4 }}>
-                        <button
-                          type="button"
-                          className="fs-del-btn"
-                          title="Xóa bộ lọc"
-                          onClick={e => {
-                            e.stopPropagation();
-                            if (confirm(`Bạn có chắc muốn xóa bộ lọc "${f.name}" không?`)) {
-                              deleteCustomFilter(f.id);
-                              setSavedList(getCustomFilters());
-                              showToast('Đã xóa bộ lọc');
-                            }
-                          }}
-                        >
-                          <Icon name="trash" size={14} />
-                        </button>
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                          {f.status !== 'odoo' && (
+                            <button
+                              type="button"
+                              className="fs-btn primary"
+                              style={{ padding: '4px 8px', fontSize: 11 }}
+                              title="Upload bộ lọc này lên Odoo & Cloudinary"
+                              onClick={async e => {
+                                e.stopPropagation();
+                                setSavingOdoo(true);
+                                try {
+                                  await saveFilterToOdoo(f);
+                                  setSavedList(getCustomFilters());
+                                  showToast(`Đã upload “${f.name}” lên Odoo!`);
+                                } catch (err) {
+                                  showToast(err.message || 'Lỗi upload filter');
+                                } finally {
+                                  setSavingOdoo(false);
+                                }
+                              }}
+                            >
+                              <Icon name="upload" size={12} />
+                              <span>Upload</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="fs-del-btn"
+                            title="Xóa bộ lọc khỏi Odoo"
+                            onClick={e => {
+                              e.stopPropagation();
+                              if (confirm(`Bạn có chắc muốn xóa bộ lọc "${f.name}" khỏi Odoo không?`)) {
+                                deleteCustomFilter(f.id);
+                                setSavedList(getCustomFilters());
+                                showToast('Đã xóa bộ lọc khỏi Odoo');
+                              }
+                            }}
+                          >
+                            <Icon name="trash" size={14} />
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             )}
+          </div>
+
+          {/* Nút Upload Filter cố định dưới chân bảng chỉnh sửa */}
+          <div style={{ padding: '12px 16px', borderTop: '1px solid rgba(255,255,255,0.08)', background: 'rgba(15,18,28,0.95)', display: 'flex', gap: 8 }}>
+            <button
+              type="button"
+              className="fs-btn primary"
+              style={{ flex: 1, justifyContent: 'center', padding: '10px 14px', fontSize: 13.5, fontWeight: 700 }}
+              onClick={handleUploadFilter}
+              disabled={savingOdoo || uploadingStk}
+            >
+              <Icon name="upload" size={16} />
+              <span>{savingOdoo ? 'Đang Upload Filter lên Odoo & Cloudinary...' : `Upload Filter “${filterName || 'Mới'}”`}</span>
+            </button>
           </div>
         </div>
       </div>
