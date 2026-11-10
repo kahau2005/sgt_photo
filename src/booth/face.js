@@ -4,13 +4,21 @@
    - Giới hạn numFaces = 3 trên điện thoại (thay vì 8) để tăng 2.5x tốc độ suy luận NPU/GPU.
    - Tự động thu nhỏ khung hình đầu vào về cạnh ngắn 256px trước khi đưa vào WASM (giảm 90% băng thông đọc pixel). */
 
+import { smileScore, expressionScores } from "./stickerReactions.js";
+
 let FL = null;
+let expressionsRequested = false;
+let expressionsEnabled = false;
+let expressionTask = null;
 let state = 0; /* 0 chưa nạp, 1 đang nạp, 2 sẵn sàng, -1 lỗi */
 let ts = 1; /* mốc thời gian cho detectForVideo: phải luôn tăng */
 let isDetecting = false; /* Khóa bảo vệ tránh gọi chồng chéo */
 const subs = new Set();
 
-const IS_MOBILE = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+const IS_MOBILE =
+  typeof window !== "undefined" &&
+  window.matchMedia &&
+  window.matchMedia("(pointer: coarse)").matches;
 const DETECT_SHORT_EDGE = IS_MOBILE ? 192 : 224;
 
 const NOTE_LOAD = "Đang tải bộ nhận diện khuôn mặt (lần đầu khoảng 13 MB)…";
@@ -32,34 +40,64 @@ export function onFaceNote(fn) {
   };
 }
 
-/** Nạp bộ nhận diện (GPU, lỗi thì CPU); done(true/false) khi đã có kết quả */
-export function faceLoad(done) {
+/** Bật thêm điểm biểu cảm nếu model đã được preload trước khi mở Filter Studio. */
+async function enableExpressions() {
+  if (!FL || expressionsEnabled) return;
+  if (!expressionTask) {
+    expressionTask = FL.setOptions({ outputFaceBlendshapes: true })
+      .then(() => {
+        expressionsEnabled = true;
+      })
+      .catch((error) => {
+        console.warn("Không bật được nhận diện nụ cười:", error);
+      })
+      .finally(() => {
+        expressionTask = null;
+      });
+  }
+  await expressionTask;
+}
+
+/** Nạp bộ nhận diện (GPU, lỗi thì CPU); biểu cảm chỉ bật khi bên gọi yêu cầu. */
+export function faceLoad(done, { expressions = false } = {}) {
+  expressionsRequested ||= expressions;
   if (state === 2 || state === -1) {
-    if (done) done(state === 2);
+    if (state === 2 && expressionsRequested && !expressionsEnabled) {
+      enableExpressions().then(() => {
+        if (done) done(true);
+      });
+    } else if (done) done(state === 2);
     return;
   }
   if (state === 1) return;
-  state = 1; note(NOTE_LOAD);
-  const base = new URL('/assets/mp/', location.href).href;
-  const bundle = base + 'vision_bundle.mjs';
+  state = 1;
+  note(NOTE_LOAD);
+  const base = new URL("/assets/mp/", location.href).href;
+  const bundle = base + "vision_bundle.mjs";
   const maxFaces = 2;
   import(/* @vite-ignore */ bundle)
     .then((M) =>
       M.FilesetResolver.forVisionTasks(base + "wasm").then((fs) => {
-        const mk = (d) =>
-          M.FaceLandmarker.createFromOptions(fs, {
+        const mk = async (d) => {
+          const withExpressions = expressionsRequested;
+          const detector = await M.FaceLandmarker.createFromOptions(fs, {
             baseOptions: { modelAssetPath: base + "face_landmarker.task", delegate: d },
             runningMode: "VIDEO",
             numFaces: maxFaces,
+            outputFaceBlendshapes: withExpressions,
             minFaceDetectionConfidence: 0.5,
             minFacePresenceConfidence: 0.5,
             minTrackingConfidence: 0.5,
           });
+          expressionsEnabled = withExpressions;
+          return detector;
+        };
         return mk("GPU").catch(() => mk("CPU"));
       }),
     )
-    .then((fl) => {
+    .then(async (fl) => {
       FL = fl;
+      if (expressionsRequested) await enableExpressions();
       state = 2;
       note("");
       if (done) done(true);
@@ -89,7 +127,7 @@ let offscreenCtx = null;
 /** Chuẩn hoá danh sách điểm mốc MediaPipe ({x, y, z}) thành dạng mảng [x, y] chuẩn cho GPU & Canvas */
 export function formatFaceLandmarks(res) {
   if (!res || !res.faceLandmarks || !res.faceLandmarks.length) return [];
-  return res.faceLandmarks.map((lm) => {
+  return res.faceLandmarks.map((lm, index) => {
     const len = lm.length;
     const raw = new Array(len);
     for (let i = 0; i < len; i++) {
@@ -101,6 +139,8 @@ export function formatFaceLandmarks(res) {
       raw,
       seenAt: performance.now(),
       landmarks: lm,
+      smile: smileScore(res.faceBlendshapes?.[index]?.categories),
+      expressions: expressionScores(res.faceBlendshapes?.[index]?.categories),
     };
   });
 }
@@ -115,7 +155,7 @@ function getElementDims(el) {
 
 /** Dò mặt trên khung hình el (video, ảnh hoặc canvas) → kết quả MediaPipe ({faceLandmarks, faces}) */
 export function faceDetect(el, now, skipFormat = false) {
-  if (!FL || state !== 2 || !el || isDetecting) return null;
+  if (!FL || state !== 2 || !el || isDetecting || expressionTask) return null;
   isDetecting = true;
   ts = Math.max(ts + 1, Math.round(now));
 

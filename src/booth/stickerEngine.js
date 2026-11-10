@@ -381,6 +381,7 @@ export function drawStickerOverlay(c, stk, P, rRect) {
  * @param {Array} stickers - Danh sách sticker của bộ lọc
  * @param {Object} warp - Tham số Mắt to / Thon mặt { eyes, slim }
  * @param {boolean} mirror - Có đang lật gương camera trước không
+ * @param {Object|null} reactionFrame - Runtime và thời gian animation, chỉ dùng khi preview tương tác
  */
 export function drawCustomStickers(
   c,
@@ -389,6 +390,7 @@ export function drawCustomStickers(
   stickers,
   warp = { eyes: 0, slim: 0 },
   mirror = false,
+  reactionFrame = null,
 ) {
   if (!c || !faces || !faces.length || !stickers || !stickers.length) return;
 
@@ -415,6 +417,19 @@ export function drawCustomStickers(
 
     for (const stk of stickers) {
       const anchorKey = stk.anchor || "cheeks";
+      const reaction =
+        reactionFrame && stk.id !== reactionFrame.pausedStickerId
+          ? reactionFrame.preview?.id === stk.id
+            ? (reactionFrame.preview.sample(stk, reactionFrame.now) ??
+              reactionFrame.runtime.sample(f, stk, reactionFrame.now))
+            : reactionFrame.runtime.sample(f, stk, reactionFrame.now)
+          : null;
+      const drawnSticker =
+        reaction?.opacity === undefined
+          ? stk
+          : { ...stk, opacity: (stk.opacity ?? 1) * reaction.opacity };
+      const animatedUnit = baseUnit * (reaction?.scale ?? 1);
+      const lift = fw * (reaction?.lift ?? 0);
 
       if (anchorKey === "cheeks") {
         // Vẽ 2 bên gò má đối xứng
@@ -428,8 +443,8 @@ export function drawCustomStickers(
         const lx = lPt.x * 0.72 + earL.x * 0.28 - (stk.offsetX || 0) * fw * 0.01;
         const ly = lPt.y * 0.85 + earL.y * 0.15 + (stk.offsetY || 0) * fw * 0.01;
 
-        drawSingleSticker(c, stk, rx, ry, baseUnit, ang, mirror);
-        drawSingleSticker(c, stk, lx, ly, baseUnit, ang, mirror);
+        drawSingleSticker(c, drawnSticker, rx, ry - lift, animatedUnit, ang, mirror);
+        drawSingleSticker(c, drawnSticker, lx, ly - lift, animatedUnit, ang, mirror);
       } else {
         let anchorIdx = 10;
         let yOffsetRate = 0;
@@ -455,7 +470,7 @@ export function drawCustomStickers(
         const posX = anchorPt.x + (stk.offsetX || 0) * fw * 0.01;
         const posY = anchorPt.y + (yOffsetRate + (stk.offsetY || 0) * 0.01) * fw;
 
-        drawSingleSticker(c, stk, posX, posY, baseUnit, ang, mirror);
+        drawSingleSticker(c, drawnSticker, posX, posY - lift, animatedUnit, ang, mirror);
       }
     }
   }

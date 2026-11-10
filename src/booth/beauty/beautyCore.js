@@ -429,8 +429,7 @@ export function createBeautyEngine() {
     const el = o.el || o.source;
     if (!el) return null;
     const isVid = el.tagName === "VIDEO";
-    if (isVid && (el.readyState < 2 || !el.videoWidth || !el.videoHeight))
-      return null;
+    if (isVid && (el.readyState < 2 || !el.videoWidth || !el.videoHeight)) return null;
     if (el.tagName === "IMG" && (!el.complete || !el.naturalWidth || !el.naturalHeight))
       return null;
 
