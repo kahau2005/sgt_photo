@@ -20,11 +20,12 @@ npm run preview      # build rồi chạy bản production trên http://localhos
   **tải cả album hoặc ảnh của một người dưới dạng .zip**, liên kết riêng cho từng ảnh (`?m=`) và từng người (`?nguoi=`).
 - **Tải ảnh**: chọn hoặc kéo thả tối đa 100 ảnh mỗi lần. Ảnh được thu nhỏ còn cạnh dài 2560px ngay trên trình duyệt
   (xoá luôn EXIF, gồm vị trí GPS) rồi gửi lần lượt từng ảnh. Họ tên và phòng ban được nhớ cho lần sau.
+
 ## Tài khoản & quyền (tạm thời chỉ ở frontend)
 
-| Vai trò | Cách vào | Được làm |
-|---|---|---|
-| Khách | không cần đăng nhập | xem sự kiện, bộ đếm, album, tải ảnh / .zip về |
+| Vai trò  | Cách vào                                                         | Được làm                                                                       |
+| -------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Khách    | không cần đăng nhập                                              | xem sự kiện, bộ đếm, album, tải ảnh / .zip về                                  |
 | Quản trị | nút **Đăng nhập** (đầu trang hoặc chân trang): `admin` / `admin` | thêm sự kiện (sự kiện tương lai hiện ở bộ đếm), tải ảnh lên, xoá ảnh / sự kiện |
 
 - Tài khoản khai báo trong `src/lib/auth.js`; phiên đăng nhập lưu trong tab (đóng tab là thoát).
@@ -73,6 +74,7 @@ Phong cách trẻ trung, năng động, nhẹ nhàng trong tông đỏ thương 
 - Tất cả tự tắt khi máy bật chế độ **giảm chuyển động** (Reduce motion) của hệ điều hành.
 
 **Hiệu năng**
+
 - Chuyển động chạy liên tục chỉ dùng `transform` / `opacity` (GPU xử lý, không vẽ lại trang); không dùng
   `filter: blur`, `mix-blend-mode`, `backdrop-filter` hay animate `border-radius` / `box-shadow` cho chúng.
 - Không đặt biến CSS lên `<html>` khi cuộn (đổi biến ở gốc bắt tính lại style cả trang): thanh tiến độ đổi `transform` trực tiếp.
@@ -86,12 +88,12 @@ Mã nằm ở `src/ui/fx.jsx`, `src/ui/Effects.jsx`, `src/ui/Decor.jsx`, `src/ho
 
 ## Cấu hình
 
-| Muốn đổi | Sửa ở |
-|---|---|
+| Muốn đổi                                | Sửa ở                                                                                                                                       |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | Tên, logo, địa chỉ SECC, kích thước ảnh | `src/config.js`. Logo hiện dùng `public/brand/saigontrade-logo.webp` (lấy từ saigontrade.vn, chữ trắng trên nền đỏ nên chỉ đặt trên nền đỏ) |
-| Danh sách sảnh, gợi ý phòng ban | `server/seed.js`, rồi xoá `server/data/saigontrade.json` để nạp lại |
-| Màu sắc, font | biến CSS đầu file `src/styles/brand.css` (đỏ thương hiệu `#B81E20`, đỏ đậm `#840305`, xám than `#263340`) |
-| Mã quản trị | chép `.env.example` thành `.env` và đặt `ADMIN_KEY=...` |
+| Danh sách sảnh, gợi ý phòng ban         | `server/seed.js`, rồi xoá `server/data/saigontrade.json` để nạp lại                                                                         |
+| Màu sắc, font                           | biến CSS đầu file `src/styles/brand.css` (đỏ thương hiệu `#B81E20`, đỏ đậm `#840305`, xám than `#263340`)                                   |
+| Mã quản trị                             | chép `.env.example` thành `.env` và đặt `ADMIN_KEY=...`                                                                                     |
 
 ## Dữ liệu
 
@@ -102,15 +104,15 @@ Sao lưu định kỳ hai thư mục này là đủ để giữ toàn bộ thư 
 
 ## API
 
-| Method | Đường dẫn | Ghi chú |
-|---|---|---|
-| GET | `/api/cai-dat` | `{halls, departments, admin}` |
-| GET / POST | `/api/su-kien` | danh sách / tạo sự kiện `{name, start, end, hall, organizer, desc}` |
-| GET | `/api/su-kien/:id` | `{event, photos, prev, next}` |
-| POST | `/api/su-kien/:id/anh` | multipart: `name, dept, caption, w, h, photo, thumb` |
-| GET | `/api/su-kien/:id/zip?nguoi=` | tải album .zip |
-| POST | `/api/quan-tri` | kiểm tra mã `{key}` |
-| DELETE | `/api/anh/:id`, `/api/su-kien/:id` | cần header `X-Admin-Key` |
+| Method     | Đường dẫn                          | Ghi chú                                                             |
+| ---------- | ---------------------------------- | ------------------------------------------------------------------- |
+| GET        | `/api/cai-dat`                     | `{halls, departments, admin}`                                       |
+| GET / POST | `/api/su-kien`                     | danh sách / tạo sự kiện `{name, start, end, hall, organizer, desc}` |
+| GET        | `/api/su-kien/:id`                 | `{event, photos, prev, next}`                                       |
+| POST       | `/api/su-kien/:id/anh`             | multipart: `name, dept, caption, w, h, photo, thumb`                |
+| GET        | `/api/su-kien/:id/zip?nguoi=`      | tải album .zip                                                      |
+| POST       | `/api/quan-tri`                    | kiểm tra mã `{key}`                                                 |
+| DELETE     | `/api/anh/:id`, `/api/su-kien/:id` | cần header `X-Admin-Key`                                            |
 
 ## Mã cũ
 

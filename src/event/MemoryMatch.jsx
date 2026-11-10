@@ -1,12 +1,16 @@
-import { useEffect, useState } from 'react';
-import Icon from '../ui/Icon.jsx';
+import { useEffect, useState } from "react";
+import Icon from "../ui/Icon.jsx";
 
-const BEST_KEY = 'sgt-memory-best-v1';
+const BEST_KEY = "sgt-memory-best-v1";
 const savedBest = () => {
-  try { return Math.max(0, Number(localStorage.getItem(BEST_KEY)) || 0); } catch { return 0; }
+  try {
+    return Math.max(0, Number(localStorage.getItem(BEST_KEY)) || 0);
+  } catch {
+    return 0;
+  }
 };
 
-const shuffle = list => {
+const shuffle = (list) => {
   const a = [...list];
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -16,7 +20,7 @@ const shuffle = list => {
 };
 
 export default function MemoryMatch({ photos, onBackToMenu }) {
-  const [phase, setPhase] = useState('play'); // 'play' | 'done'
+  const [phase, setPhase] = useState("play"); // 'play' | 'done'
   const [cards, setCards] = useState([]);
   const [flipped, setFlipped] = useState([]); // [index1, index2]
   const [matched, setMatched] = useState(new Set()); // Set of photoId (các cặp đã khớp và biến mất)
@@ -36,9 +40,19 @@ export default function MemoryMatch({ photos, onBackToMenu }) {
 
     // Nhân đôi tạo thành 12 thẻ bài (6 cặp)
     const deck = [];
-    chosen.forEach(p => {
-      deck.push({ uid: `${p.id}-a`, photoId: p.id, thumb: p.thumb || p.src, eventName: p.eventName });
-      deck.push({ uid: `${p.id}-b`, photoId: p.id, thumb: p.thumb || p.src, eventName: p.eventName });
+    chosen.forEach((p) => {
+      deck.push({
+        uid: `${p.id}-a`,
+        photoId: p.id,
+        thumb: p.thumb || p.src,
+        eventName: p.eventName,
+      });
+      deck.push({
+        uid: `${p.id}-b`,
+        photoId: p.id,
+        thumb: p.thumb || p.src,
+        eventName: p.eventName,
+      });
     });
 
     setCards(shuffle(deck));
@@ -49,7 +63,7 @@ export default function MemoryMatch({ photos, onBackToMenu }) {
     setIsLock(false);
     setNewBest(false);
     setFinalScore(0);
-    setPhase('play');
+    setPhase("play");
   };
 
   // Tự động khởi tạo ngay khi có đủ ảnh
@@ -61,16 +75,16 @@ export default function MemoryMatch({ photos, onBackToMenu }) {
 
   // Đồng hồ đếm thời gian khi đang chơi
   useEffect(() => {
-    if (phase !== 'play' || cards.length === 0) return undefined;
+    if (phase !== "play" || cards.length === 0) return undefined;
     const interval = setInterval(() => {
-      setTimer(t => t + 1);
+      setTimer((t) => t + 1);
     }, 1000);
     return () => clearInterval(interval);
   }, [phase, cards.length]);
 
   // Xử lý khi người chơi lật 1 thẻ bài
-  const handleCardClick = index => {
-    if (phase !== 'play' || isLock) return;
+  const handleCardClick = (index) => {
+    if (phase !== "play" || isLock) return;
     if (flipped.includes(index)) return;
     if (matched.has(cards[index].photoId)) return;
 
@@ -78,7 +92,7 @@ export default function MemoryMatch({ photos, onBackToMenu }) {
     setFlipped(nextFlipped);
 
     if (nextFlipped.length === 2) {
-      setMoves(m => m + 1);
+      setMoves((m) => m + 1);
       const [idx1, idx2] = nextFlipped;
       const card1 = cards[idx1];
       const card2 = cards[idx2];
@@ -102,9 +116,11 @@ export default function MemoryMatch({ photos, onBackToMenu }) {
               if (score > best) {
                 setBest(score);
                 setNewBest(true);
-                try { localStorage.setItem(BEST_KEY, String(score)); } catch {}
+                try {
+                  localStorage.setItem(BEST_KEY, String(score));
+                } catch {}
               }
-              setPhase('done');
+              setPhase("done");
             }, 500);
           }
         }, 350);
@@ -135,14 +151,18 @@ export default function MemoryMatch({ photos, onBackToMenu }) {
 
   return (
     <div className={`canvas-game-layer canvas-memory phase-${phase}`}>
-      {phase === 'done' ? (
+      {phase === "done" ? (
         <div className="arcade-screen-result" aria-live="polite">
           <div className="result-svg-badge">
             <Icon name="sparkle" size={38} />
           </div>
           <span className="idle-sub-badge">HOÀN THÀNH TOÀN BỘ CẶP ẢNH</span>
           <h2 className="result-heading">
-            {moves <= 8 ? 'Trí Nhớ Siêu Phàm!' : moves <= 12 ? 'Rất Xuất Sắc!' : 'Hoàn Thành Tốt Lắm!'}
+            {moves <= 8
+              ? "Trí Nhớ Siêu Phàm!"
+              : moves <= 12
+                ? "Rất Xuất Sắc!"
+                : "Hoàn Thành Tốt Lắm!"}
           </h2>
           {newBest ? <div className="result-new-record">KỶ LỤC MỚI ĐƯỢC THIẾT LẬP!</div> : null}
 
@@ -195,7 +215,9 @@ export default function MemoryMatch({ photos, onBackToMenu }) {
 
             <div className="hud-cell">
               <span className="hud-lbl">TIẾN ĐỘ GHÉP</span>
-              <b className="hud-val pts">{matched.size}/{totalPairs} cặp đã tìm thấy</b>
+              <b className="hud-val pts">
+                {matched.size}/{totalPairs} cặp đã tìm thấy
+              </b>
             </div>
 
             <div className="hud-center-title">
@@ -220,7 +242,7 @@ export default function MemoryMatch({ photos, onBackToMenu }) {
               className="canvas-timer-fill"
               style={{
                 width: `${progressPercent}%`,
-                background: 'linear-gradient(90deg, #f59e0b, #ef4444)',
+                background: "linear-gradient(90deg, #f59e0b, #ef4444)",
               }}
             />
           </div>
@@ -237,16 +259,21 @@ export default function MemoryMatch({ photos, onBackToMenu }) {
                   <button
                     key={card.uid}
                     type="button"
-                    className={`mem-canvas-card ${isOpen ? 'is-open' : ''} ${isMatched ? 'is-matched' : ''}`}
+                    className={`mem-canvas-card ${isOpen ? "is-open" : ""} ${isMatched ? "is-matched" : ""}`}
                     onClick={() => handleCardClick(index)}
                     disabled={isOpen || isLock || isMatched}
-                    style={isMatched ? {
-                      opacity: 0,
-                      visibility: 'hidden',
-                      pointerEvents: 'none',
-                      transform: 'scale(0.08)',
-                      transition: 'opacity .35s ease, transform .35s ease, visibility .35s ease',
-                    } : undefined}
+                    style={
+                      isMatched
+                        ? {
+                            opacity: 0,
+                            visibility: "hidden",
+                            pointerEvents: "none",
+                            transform: "scale(0.08)",
+                            transition:
+                              "opacity .35s ease, transform .35s ease, visibility .35s ease",
+                          }
+                        : undefined
+                    }
                     aria-label={`Thẻ số ${index + 1}`}
                   >
                     <div className="mem-card-inner">
@@ -264,7 +291,9 @@ export default function MemoryMatch({ photos, onBackToMenu }) {
                       {/* Mặt ngửa: ảnh thực tế sự kiện */}
                       <div className="mem-card-face mem-card-front">
                         <img src={card.thumb} alt="" loading="lazy" />
-                        {card.eventName ? <span className="card-caption">{card.eventName}</span> : null}
+                        {card.eventName ? (
+                          <span className="card-caption">{card.eventName}</span>
+                        ) : null}
                       </div>
                     </div>
                   </button>

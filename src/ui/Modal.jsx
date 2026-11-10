@@ -1,6 +1,6 @@
 /* Hộp thoại dùng <dialog> gốc của trình duyệt (tự khoá focus, Esc để đóng). Nội dung chỉ dựng khi mở → form luôn mới */
-import { useEffect, useId, useRef } from 'react';
-import Icon from './Icon.jsx';
+import { useEffect, useId, useRef } from "react";
+import Icon from "./Icon.jsx";
 
 export default function Modal({ open, onClose, title, sub, children, wide }) {
   const ref = useRef(null);
@@ -12,8 +12,15 @@ export default function Modal({ open, onClose, title, sub, children, wide }) {
     else if (!open && d.open) d.close();
   }, [open]);
   return (
-    <dialog ref={ref} className={'modal' + (wide ? ' wide' : '')} aria-labelledby={tid} onClose={onClose}
-      onClick={e => { if (e.target === ref.current) onClose(); }}>
+    <dialog
+      ref={ref}
+      className={"modal" + (wide ? " wide" : "")}
+      aria-labelledby={tid}
+      onClose={onClose}
+      onClick={(e) => {
+        if (e.target === ref.current) onClose();
+      }}
+    >
       {open && (
         <div className="modal-in">
           <div className="modal-head">
@@ -21,7 +28,9 @@ export default function Modal({ open, onClose, title, sub, children, wide }) {
               <h2 id={tid}>{title}</h2>
               {sub ? <p>{sub}</p> : null}
             </div>
-            <button type="button" className="icon-btn" aria-label="Đóng" onClick={onClose}><Icon name="x" /></button>
+            <button type="button" className="icon-btn" aria-label="Đóng" onClick={onClose}>
+              <Icon name="x" />
+            </button>
           </div>
           {children}
         </div>

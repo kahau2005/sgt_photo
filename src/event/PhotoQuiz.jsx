@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { jget } from '../lib/api.js';
-import Icon from '../ui/Icon.jsx';
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { jget } from "../lib/api.js";
+import Icon from "../ui/Icon.jsx";
 import {
   RetroCameraSticker,
   FilmStripSticker,
@@ -9,29 +9,39 @@ import {
   SparkleFlashSticker,
   ApertureSticker,
   MemoriesBadgeSticker,
-} from '../ui/PhotoStickers.jsx';
-import MemoryMatch from './MemoryMatch.jsx';
+} from "../ui/PhotoStickers.jsx";
+import MemoryMatch from "./MemoryMatch.jsx";
 
 const LIMIT = 15;
-const QUIZ_BEST_KEY = 'sgt-photo-quiz-best-v1';
-const MEMORY_BEST_KEY = 'sgt-memory-best-v1';
+const QUIZ_BEST_KEY = "sgt-photo-quiz-best-v1";
+const MEMORY_BEST_KEY = "sgt-memory-best-v1";
 
-const savedBest = key => {
-  try { return Math.max(0, Number(localStorage.getItem(key)) || 0); } catch { return 0; }
+const savedBest = (key) => {
+  try {
+    return Math.max(0, Number(localStorage.getItem(key)) || 0);
+  } catch {
+    return 0;
+  }
 };
 
-const preload = src => new Promise(resolve => {
-  if (!src) { resolve(); return; }
-  const image = new Image();
-  image.onload = async () => {
-    try { if (image.decode) await image.decode(); } catch {}
-    resolve();
-  };
-  image.onerror = () => resolve();
-  image.src = src;
-});
+const preload = (src) =>
+  new Promise((resolve) => {
+    if (!src) {
+      resolve();
+      return;
+    }
+    const image = new Image();
+    image.onload = async () => {
+      try {
+        if (image.decode) await image.decode();
+      } catch {}
+      resolve();
+    };
+    image.onerror = () => resolve();
+    image.src = src;
+  });
 
-const shuffle = list => {
+const shuffle = (list) => {
   const a = [...list];
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -41,28 +51,33 @@ const shuffle = list => {
 };
 
 function makeQuestions(photos) {
-  return shuffle(photos).slice(0, Math.min(5, photos.length)).map(correct => ({
-    correct,
-    choices: shuffle([correct, ...shuffle(photos.filter(p => p.id !== correct.id)).slice(0, 3)]),
-    x: 18 + Math.floor(Math.random() * 65),
-    y: 18 + Math.floor(Math.random() * 65),
-    zoom: 6 + Math.random() * 2,
-  }));
+  return shuffle(photos)
+    .slice(0, Math.min(5, photos.length))
+    .map((correct) => ({
+      correct,
+      choices: shuffle([
+        correct,
+        ...shuffle(photos.filter((p) => p.id !== correct.id)).slice(0, 3),
+      ]),
+      x: 18 + Math.floor(Math.random() * 65),
+      y: 18 + Math.floor(Math.random() * 65),
+      zoom: 6 + Math.random() * 2,
+    }));
 }
 
 export default function PhotoQuiz({ events }) {
-  const candidates = useMemo(() => events.filter(e => e.photos > 0).slice(0, 10), [events]);
+  const candidates = useMemo(() => events.filter((e) => e.photos > 0).slice(0, 10), [events]);
   const [pool, setPool] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [loadError, setLoadError] = useState('');
+  const [loadError, setLoadError] = useState("");
 
   // Chế độ màn hình: 'menu' (Menu chính) | 'quiz' (Đoán ảnh zoom) | 'memory' (Lật thẻ tìm cặp)
-  const [gameMode, setGameMode] = useState('menu');
+  const [gameMode, setGameMode] = useState("menu");
   const [isFullscreen, setIsFullscreen] = useState(false);
   const stationRef = useRef(null);
 
   // Trạng thái chung của Quiz
-  const [phase, setPhase] = useState('idle'); // 'idle' | 'play' | 'reveal' | 'done'
+  const [phase, setPhase] = useState("idle"); // 'idle' | 'play' | 'reveal' | 'done'
   const [questions, setQuestions] = useState([]);
   const [at, setAt] = useState(0);
   const [time, setTime] = useState(LIMIT);
@@ -80,13 +95,18 @@ export default function PhotoQuiz({ events }) {
 
     if (!document.fullscreenElement) {
       if (el.requestFullscreen) {
-        el.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => setIsFullscreen(true));
+        el.requestFullscreen()
+          .then(() => setIsFullscreen(true))
+          .catch(() => setIsFullscreen(true));
       } else {
         setIsFullscreen(true);
       }
     } else {
       if (document.exitFullscreen) {
-        document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => setIsFullscreen(false));
+        document
+          .exitFullscreen()
+          .then(() => setIsFullscreen(false))
+          .catch(() => setIsFullscreen(false));
       } else {
         setIsFullscreen(false);
       }
@@ -95,21 +115,21 @@ export default function PhotoQuiz({ events }) {
 
   useEffect(() => {
     const handleFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
-    const handleKey = e => {
-      if (e.key === 'Escape' && isFullscreen) {
+    const handleKey = (e) => {
+      if (e.key === "Escape" && isFullscreen) {
         if (document.fullscreenElement && document.exitFullscreen) {
           document.exitFullscreen().catch(() => {});
         }
         setIsFullscreen(false);
       }
     };
-    document.addEventListener('fullscreenchange', handleFsChange);
-    document.addEventListener('webkitfullscreenchange', handleFsChange);
-    window.addEventListener('keydown', handleKey);
+    document.addEventListener("fullscreenchange", handleFsChange);
+    document.addEventListener("webkitfullscreenchange", handleFsChange);
+    window.addEventListener("keydown", handleKey);
     return () => {
-      document.removeEventListener('fullscreenchange', handleFsChange);
-      document.removeEventListener('webkitfullscreenchange', handleFsChange);
-      window.removeEventListener('keydown', handleKey);
+      document.removeEventListener("fullscreenchange", handleFsChange);
+      document.removeEventListener("webkitfullscreenchange", handleFsChange);
+      window.removeEventListener("keydown", handleKey);
     };
   }, [isFullscreen]);
 
@@ -117,19 +137,27 @@ export default function PhotoQuiz({ events }) {
   const loadPool = async () => {
     if (pool.length >= 4) return pool;
     setLoading(true);
-    setLoadError('');
+    setLoadError("");
     try {
-      const results = await Promise.allSettled(candidates.map(e => jget('/api/su-kien/' + encodeURIComponent(e.id))));
-      const loaded = results.flatMap(r => r.status === 'fulfilled'
-        ? r.value.photos.filter(p => p.type !== 'video' && (p.thumb || p.src)).map(p => ({
-          ...p, eventName: r.value.event.name, eventId: r.value.event.id,
-        }))
-        : []);
-      if (loaded.length < 4) throw new Error('Chưa có đủ ảnh sự kiện để bắt đầu.');
+      const results = await Promise.allSettled(
+        candidates.map((e) => jget("/api/su-kien/" + encodeURIComponent(e.id))),
+      );
+      const loaded = results.flatMap((r) =>
+        r.status === "fulfilled"
+          ? r.value.photos
+              .filter((p) => p.type !== "video" && (p.thumb || p.src))
+              .map((p) => ({
+                ...p,
+                eventName: r.value.event.name,
+                eventId: r.value.event.id,
+              }))
+          : [],
+      );
+      if (loaded.length < 4) throw new Error("Chưa có đủ ảnh sự kiện để bắt đầu.");
       setPool(loaded);
       return loaded;
     } catch (error) {
-      setLoadError(error.message || 'Chưa tải được ảnh cho minigame.');
+      setLoadError(error.message || "Chưa tải được ảnh cho minigame.");
       throw error;
     } finally {
       setLoading(false);
@@ -145,13 +173,15 @@ export default function PhotoQuiz({ events }) {
   }, [candidates]);
 
   // Bắt đầu game Đoán ảnh
-  const beginQuiz = async loadedPhotos => {
+  const beginQuiz = async (loadedPhotos) => {
     const nextQuestions = makeQuestions(loadedPhotos);
     setLoading(true);
-    const sources = new Set(nextQuestions.flatMap(question => [
-      question.correct.src || question.correct.thumb,
-      ...question.choices.map(photo => photo.thumb || photo.src),
-    ]));
+    const sources = new Set(
+      nextQuestions.flatMap((question) => [
+        question.correct.src || question.correct.thumb,
+        ...question.choices.map((photo) => photo.thumb || photo.src),
+      ]),
+    );
     await Promise.all([...sources].map(preload));
     setQuestions(nextQuestions);
     setAt(0);
@@ -160,7 +190,7 @@ export default function PhotoQuiz({ events }) {
     setScore(0);
     setRight(0);
     setNewBest(false);
-    setPhase('play');
+    setPhase("play");
     setLoading(false);
   };
 
@@ -170,17 +200,17 @@ export default function PhotoQuiz({ events }) {
       const photos = pool.length >= 4 ? pool : await loadPool();
       await beginQuiz(photos);
     } catch (err) {
-      setLoadError(err.message || 'Chưa tải được ảnh cho minigame.');
+      setLoadError(err.message || "Chưa tải được ảnh cho minigame.");
       setLoading(false);
     }
   };
 
-  const selectGame = async mode => {
+  const selectGame = async (mode) => {
     setGameMode(mode);
-    setLoadError('');
-    if (mode === 'quiz') {
+    setLoadError("");
+    if (mode === "quiz") {
       await startQuiz();
-    } else if (mode === 'memory') {
+    } else if (mode === "memory") {
       if (pool.length < 4) {
         try {
           await loadPool();
@@ -191,27 +221,31 @@ export default function PhotoQuiz({ events }) {
 
   // Chọn đáp án
   const q = questions[at];
-  const chooseQuiz = chosenId => {
-    if (phase !== 'play' || !q) return;
+  const chooseQuiz = (chosenId) => {
+    if (phase !== "play" || !q) return;
     setPicked(chosenId);
     if (chosenId === q.correct.id) {
-      setScore(s => s + time * 20);
-      setRight(n => n + 1);
+      setScore((s) => s + time * 20);
+      setRight((n) => n + 1);
     }
-    setPhase('reveal');
+    setPhase("reveal");
   };
 
   // Đếm ngược thời gian
   useEffect(() => {
-    if (phase !== 'play' || gameMode !== 'quiz') return undefined;
-    const timer = setInterval(() => setTime(t => {
-      if (t <= 1) {
-        setPicked('');
-        setPhase('reveal');
-        return 0;
-      }
-      return t - 1;
-    }), 1000);
+    if (phase !== "play" || gameMode !== "quiz") return undefined;
+    const timer = setInterval(
+      () =>
+        setTime((t) => {
+          if (t <= 1) {
+            setPicked("");
+            setPhase("reveal");
+            return 0;
+          }
+          return t - 1;
+        }),
+      1000,
+    );
     return () => clearInterval(timer);
   }, [phase, at, gameMode]);
 
@@ -220,33 +254,33 @@ export default function PhotoQuiz({ events }) {
       if (score > quizBest) {
         setQuizBest(score);
         setNewBest(true);
-        try { localStorage.setItem(QUIZ_BEST_KEY, String(score)); } catch {}
+        try {
+          localStorage.setItem(QUIZ_BEST_KEY, String(score));
+        } catch {}
       }
-      setPhase('done');
+      setPhase("done");
     } else {
-      setAt(n => n + 1);
+      setAt((n) => n + 1);
       setTime(LIMIT);
       setPicked(null);
-      setPhase('play');
+      setPhase("play");
     }
   };
 
   const resetActiveGame = () => {
-    if (gameMode === 'quiz') startQuiz();
+    if (gameMode === "quiz") startQuiz();
   };
 
-  const quizMessage = right === questions.length
-    ? 'Khả năng quan sát cực kỳ chuẩn xác!'
-    : right >= 3
-    ? 'Bạn nhận diện sự kiện rất tốt!'
-    : 'Cùng quan sát kỹ hơn ở lượt tiếp theo nhé!';
+  const quizMessage =
+    right === questions.length
+      ? "Khả năng quan sát cực kỳ chuẩn xác!"
+      : right >= 3
+        ? "Bạn nhận diện sự kiện rất tốt!"
+        : "Cùng quan sát kỹ hơn ở lượt tiếp theo nhé!";
 
   // Toàn bộ cỗ máy Arcade Console Tươi Sáng
   const stationContent = (
-    <div
-      ref={stationRef}
-      className={`arcade-cabinet ${isFullscreen ? 'is-fullscreen' : ''}`}
-    >
+    <div ref={stationRef} className={`arcade-cabinet ${isFullscreen ? "is-fullscreen" : ""}`}>
       {/* 1. BẢNG HIỆU MARQUEE SÁNG TƯƠI ĐỈNH MÁY */}
       <div className="cabinet-marquee">
         {/* Góc trái: Trạng thái người chơi & Thẻ xèng */}
@@ -271,18 +305,20 @@ export default function PhotoQuiz({ events }) {
         {/* Góc phải: Điểm cao Kỷ lục & Nút Toàn màn hình */}
         <div className="marquee-right">
           <div className="marquee-hiscore-box">
-            <span className="hiscore-lbl"><Icon name="zap" size={12} /> KỶ LỤC</span>
-            <span className="hiscore-val">{gameMode === 'memory' ? memoryBest : quizBest}</span>
+            <span className="hiscore-lbl">
+              <Icon name="zap" size={12} /> KỶ LỤC
+            </span>
+            <span className="hiscore-val">{gameMode === "memory" ? memoryBest : quizBest}</span>
           </div>
           <button
             type="button"
-            className={`arcade-max-btn ${isFullscreen ? 'active' : ''}`}
+            className={`arcade-max-btn ${isFullscreen ? "active" : ""}`}
             onClick={toggleFullscreen}
-            title={isFullscreen ? 'Thu nhỏ lại (Esc)' : 'Toàn màn hình'}
+            title={isFullscreen ? "Thu nhỏ lại (Esc)" : "Toàn màn hình"}
             aria-label="Toàn màn hình"
           >
             <Icon name="fit" size={15} />
-            <span>{isFullscreen ? 'THU NHỎ' : 'MAX'}</span>
+            <span>{isFullscreen ? "THU NHỎ" : "MAX"}</span>
           </button>
         </div>
       </div>
@@ -305,19 +341,21 @@ export default function PhotoQuiz({ events }) {
         )}
 
         {/* A. MÀN HÌNH CHỌN GAME TƯƠI SÁNG THEO PHONG CÁCH THẺ TRẮNG THANH LỊCH (CHUẨN IMAGE 2) */}
-        {!loading && gameMode === 'menu' && (
+        {!loading && gameMode === "menu" && (
           <div className="arcade-cartridge-select">
             <div className="cartridge-header">
               <div className="arcade-insert-badge">THỬ THÁCH TƯƠNG TÁC KHO ẢNH</div>
               <h3 className="cartridge-main-title">CHỌN TRÒ CHƠI BẮT ĐẦU</h3>
-              <p className="cartridge-sub-title">Chọn 1 trong 2 thử thách dưới đây để thử tài cùng kho ảnh sự kiện SECC</p>
+              <p className="cartridge-sub-title">
+                Chọn 1 trong 2 thử thách dưới đây để thử tài cùng kho ảnh sự kiện SECC
+              </p>
             </div>
 
             <div className="pq-cards-list">
               {/* Thẻ Game 1: Đoán Ảnh Từ Mảnh Ghép (Form Chuẩn Image 2) */}
               <div
                 className="pq-intro-card"
-                onClick={() => selectGame('quiz')}
+                onClick={() => selectGame("quiz")}
                 tabIndex={0}
                 role="button"
                 aria-label="Chơi game Đoán ảnh từ mảnh ghép"
@@ -328,7 +366,9 @@ export default function PhotoQuiz({ events }) {
                 <div className="pq-intro-body">
                   <p className="eyebrow dark">— MINIGAME · KHOẢNG 1 PHÚT</p>
                   <h2>Đoán ảnh từ mảnh ghép</h2>
-                  <p>Ảnh bắt đầu thật gần rồi từ từ thu nhỏ. Nhận ra càng sớm, điểm của bạn càng cao.</p>
+                  <p>
+                    Ảnh bắt đầu thật gần rồi từ từ thu nhỏ. Nhận ra càng sớm, điểm của bạn càng cao.
+                  </p>
                   {quizBest > 0 ? (
                     <small className="pq-best">
                       <Icon name="zap" size={13} /> Kỷ lục: <b>{quizBest} điểm</b>
@@ -338,7 +378,10 @@ export default function PhotoQuiz({ events }) {
                 <button
                   type="button"
                   className="btn btn-primary btn-shine"
-                  onClick={e => { e.stopPropagation(); selectGame('quiz'); }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    selectGame("quiz");
+                  }}
                 >
                   <Icon name="play" size={16} /> Chơi ngay
                 </button>
@@ -347,7 +390,7 @@ export default function PhotoQuiz({ events }) {
               {/* Thẻ Game 2: Lật Thẻ Tìm Cặp Ảnh (Form Chuẩn Image 2) */}
               <div
                 className="pq-intro-card"
-                onClick={() => selectGame('memory')}
+                onClick={() => selectGame("memory")}
                 tabIndex={0}
                 role="button"
                 aria-label="Chơi game Lật thẻ tìm cặp ảnh"
@@ -358,7 +401,10 @@ export default function PhotoQuiz({ events }) {
                 <div className="pq-intro-body">
                   <p className="eyebrow dark">— MINIGAME · KHOẢNG 1 PHÚT</p>
                   <h2>Lật thẻ tìm cặp ảnh</h2>
-                  <p>Lật các cặp ảnh sự kiện giống nhau để làm biến mất toàn bộ bàn chơi. Càng nhanh điểm càng cao.</p>
+                  <p>
+                    Lật các cặp ảnh sự kiện giống nhau để làm biến mất toàn bộ bàn chơi. Càng nhanh
+                    điểm càng cao.
+                  </p>
                   {memoryBest > 0 ? (
                     <small className="pq-best">
                       <Icon name="zap" size={13} /> Kỷ lục: <b>{memoryBest} điểm</b>
@@ -368,7 +414,10 @@ export default function PhotoQuiz({ events }) {
                 <button
                   type="button"
                   className="btn btn-primary btn-shine"
-                  onClick={e => { e.stopPropagation(); selectGame('memory'); }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    selectGame("memory");
+                  }}
                 >
                   <Icon name="play" size={16} /> Chơi ngay
                 </button>
@@ -378,28 +427,29 @@ export default function PhotoQuiz({ events }) {
         )}
 
         {/* B. MÀN HÌNH BÀN CHƠI GAME 2: LẬT THẺ TÌM CẶP ẢNH */}
-        {!loading && gameMode === 'memory' && (
-          <MemoryMatch
-            photos={pool}
-            onBackToMenu={() => setGameMode('menu')}
-          />
+        {!loading && gameMode === "memory" && (
+          <MemoryMatch photos={pool} onBackToMenu={() => setGameMode("menu")} />
         )}
 
         {/* C. MÀN HÌNH BÀN CHƠI GAME 1: ĐOÁN ẢNH TỪ MẢNH GHÉP */}
-        {!loading && gameMode === 'quiz' && (
+        {!loading && gameMode === "quiz" && (
           <div className={`canvas-game-layer canvas-quiz phase-${phase}`}>
-            {phase === 'done' ? (
+            {phase === "done" ? (
               <div className="arcade-screen-result" aria-live="polite">
                 <div className="result-svg-badge">
                   <Icon name="sparkle" size={40} />
                 </div>
                 <span className="idle-sub-badge">HOÀN THÀNH LƯỢT CHƠI</span>
                 <h2 className="result-heading">{quizMessage}</h2>
-                {newBest ? <div className="result-new-record">KỶ LỤC MỚI ĐƯỢC THIẾT LẬP!</div> : null}
+                {newBest ? (
+                  <div className="result-new-record">KỶ LỤC MỚI ĐƯỢC THIẾT LẬP!</div>
+                ) : null}
 
                 <div className="result-stats-board">
                   <div className="stat-brick">
-                    <span className="stat-brick-num">{right}/{questions.length}</span>
+                    <span className="stat-brick-num">
+                      {right}/{questions.length}
+                    </span>
                     <span className="stat-brick-lbl">Câu đúng</span>
                   </div>
                   <div className="stat-brick highlight">
@@ -420,7 +470,7 @@ export default function PhotoQuiz({ events }) {
                   <button
                     type="button"
                     className="arcade-sub-btn"
-                    onClick={() => setGameMode('menu')}
+                    onClick={() => setGameMode("menu")}
                   >
                     <span>Về Menu Game</span>
                   </button>
@@ -433,7 +483,7 @@ export default function PhotoQuiz({ events }) {
                   <button
                     type="button"
                     className="btn-back-menu"
-                    onClick={() => setGameMode('menu')}
+                    onClick={() => setGameMode("menu")}
                     title="Quay lại menu chọn game"
                   >
                     <Icon name="left" size={15} />
@@ -442,7 +492,9 @@ export default function PhotoQuiz({ events }) {
 
                   <div className="hud-cell">
                     <span className="hud-lbl">CÂU HỎI</span>
-                    <b className="hud-val">{at + 1}/{questions.length}</b>
+                    <b className="hud-val">
+                      {at + 1}/{questions.length}
+                    </b>
                   </div>
 
                   <div className="hud-center-title">
@@ -454,7 +506,7 @@ export default function PhotoQuiz({ events }) {
                       <span className="hud-lbl">ĐIỂM</span>
                       <b className="hud-val pts">+{time * 20}</b>
                     </div>
-                    <div className={`hud-timer-badge ${time <= 5 ? 'critical' : ''}`}>
+                    <div className={`hud-timer-badge ${time <= 5 ? "critical" : ""}`}>
                       <Icon name="timer" size={15} />
                       <b>{time}s</b>
                     </div>
@@ -464,19 +516,19 @@ export default function PhotoQuiz({ events }) {
                 {/* Thanh thời gian chạy */}
                 <div className="canvas-timer-bar">
                   <div
-                    className={`canvas-timer-fill ${time <= 5 ? 'critical' : ''}`}
+                    className={`canvas-timer-fill ${time <= 5 ? "critical" : ""}`}
                     style={{ width: `${(time / LIMIT) * 100}%` }}
                   />
                 </div>
 
                 {/* Khung ảnh Zoom */}
-                <div className={`canvas-zoom-viewport ${phase === 'reveal' ? 'is-reveal' : ''}`}>
+                <div className={`canvas-zoom-viewport ${phase === "reveal" ? "is-reveal" : ""}`}>
                   <img
-                    key={q.correct.id + '-' + at}
+                    key={q.correct.id + "-" + at}
                     src={q.correct.src || q.correct.thumb}
-                    alt={phase === 'reveal' ? 'Đáp án ảnh đầy đủ' : 'Chi tiết ảnh đang phóng to'}
+                    alt={phase === "reveal" ? "Đáp án ảnh đầy đủ" : "Chi tiết ảnh đang phóng to"}
                     style={
-                      phase === 'reveal'
+                      phase === "reveal"
                         ? undefined
                         : {
                             transform: `scale(${1 + (q.zoom - 1) * (time / LIMIT)})`,
@@ -485,7 +537,7 @@ export default function PhotoQuiz({ events }) {
                     }
                   />
                   <div className="canvas-zoom-indicator">
-                    {phase === 'play' ? (
+                    {phase === "play" ? (
                       <>
                         <span className="reticle-dot" />
                         <span>Ống kính đang zoom-out tự động ({time}s)</span>
@@ -493,7 +545,7 @@ export default function PhotoQuiz({ events }) {
                     ) : (
                       <span className="answer-tag">
                         <Icon name="check" size={15} />
-                        {q.correct.eventName || 'Đáp án chính xác'}
+                        {q.correct.eventName || "Đáp án chính xác"}
                       </span>
                     )}
                   </div>
@@ -502,22 +554,29 @@ export default function PhotoQuiz({ events }) {
                 {/* 4 Đáp án lựa chọn kiểu phím A B C D */}
                 <div className="canvas-choices-grid" role="group" aria-label="Chọn ảnh gốc">
                   {q.choices.map((p, i) => {
-                    const letters = ['A', 'B', 'C', 'D'];
+                    const letters = ["A", "B", "C", "D"];
                     const correct = p.id === q.correct.id;
                     const selected = picked === p.id;
-                    const state = phase === 'reveal' ? (correct ? ' correct' : selected ? ' wrong' : ' dim') : '';
+                    const state =
+                      phase === "reveal"
+                        ? correct
+                          ? " correct"
+                          : selected
+                            ? " wrong"
+                            : " dim"
+                        : "";
                     return (
                       <button
                         key={p.id}
                         type="button"
                         className={`canvas-choice-card ${state}`}
-                        disabled={phase === 'reveal'}
+                        disabled={phase === "reveal"}
                         onClick={() => chooseQuiz(p.id)}
                         aria-label={`Đáp án ${letters[i]}`}
                       >
                         <img src={p.thumb || p.src} alt="" />
                         <span className="choice-number">{letters[i]}</span>
-                        {phase === 'reveal' && correct ? (
+                        {phase === "reveal" && correct ? (
                           <span className="choice-correct-mark">
                             <Icon name="check" size={16} />
                           </span>
@@ -528,19 +587,25 @@ export default function PhotoQuiz({ events }) {
                 </div>
 
                 {/* Chân hiển thị kết quả */}
-                {phase === 'reveal' ? (
+                {phase === "reveal" ? (
                   <div className="canvas-reveal-footer" aria-live="polite">
                     <div className="reveal-status-msg">
                       {picked === q.correct.id ? (
-                        <span className="msg-win"><Icon name="check" size={16} /> Chính xác tuyệt đối!</span>
-                      ) : picked === '' ? (
-                        <span className="msg-timeout"><Icon name="timer" size={16} /> Hết thời gian!</span>
+                        <span className="msg-win">
+                          <Icon name="check" size={16} /> Chính xác tuyệt đối!
+                        </span>
+                      ) : picked === "" ? (
+                        <span className="msg-timeout">
+                          <Icon name="timer" size={16} /> Hết thời gian!
+                        </span>
                       ) : (
-                        <span className="msg-fail"><Icon name="alert" size={16} /> Chưa chính xác!</span>
+                        <span className="msg-fail">
+                          <Icon name="alert" size={16} /> Chưa chính xác!
+                        </span>
                       )}
                     </div>
                     <button type="button" className="arcade-next-btn" onClick={nextQuiz}>
-                      <span>{at + 1 === questions.length ? 'XEM KẾT QUẢ' : 'CÂU TIẾP THEO'}</span>
+                      <span>{at + 1 === questions.length ? "XEM KẾT QUẢ" : "CÂU TIẾP THEO"}</span>
                       <Icon name="right" size={16} />
                     </button>
                   </div>

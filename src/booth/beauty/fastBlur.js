@@ -37,7 +37,7 @@ export function createFastBlur(gl) {
     gl.shaderSource(s, src);
     gl.compileShader(s);
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-      console.warn('FastBlur compile error:', gl.getShaderInfoLog(s));
+      console.warn("FastBlur compile error:", gl.getShaderInfoLog(s));
     }
     return s;
   }
@@ -47,38 +47,43 @@ export function createFastBlur(gl) {
   gl.attachShader(p, compileShader(FS_BLUR, gl.FRAGMENT_SHADER));
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
-    console.warn('FastBlur link error:', gl.getProgramInfoLog(p));
+    console.warn("FastBlur link error:", gl.getProgramInfoLog(p));
   }
 
-  const uTex = gl.getUniformLocation(p, 'uTex');
-  const uDelta = gl.getUniformLocation(p, 'uDelta');
-  const aPos = gl.getAttribLocation(p, 'aPos');
+  const uTex = gl.getUniformLocation(p, "uTex");
+  const uDelta = gl.getUniformLocation(p, "uDelta");
+  const aPos = gl.getAttribLocation(p, "aPos");
   const posLoc = aPos >= 0 ? aPos : 0;
 
   // Quad buffer
   const quadBuf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
-    -1, -1,
-     1, -1,
-    -1,  1,
-     1,  1
-  ]), gl.STATIC_DRAW);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
 
   // 2 FBOs for ping-pong
-  let fboA = null, texA = null;
-  let fboB = null, texB = null;
-  let curW = 0, curH = 0;
+  let fboA = null,
+    texA = null;
+  let fboB = null,
+    texB = null;
+  let curW = 0,
+    curH = 0;
 
   function resize(w, h) {
     // Thu nhỏ xuống 1/3 để giảm 56% số điểm ảnh cần tính toán trên GPU di động mà da vẫn mịn màng
     const bw = Math.max(48, Math.round(w / 3));
     const bh = Math.max(48, Math.round(h / 3));
     if (bw === curW && bh === curH && fboA) return;
-    curW = bw; curH = bh;
+    curW = bw;
+    curH = bh;
 
-    if (fboA) { gl.deleteFramebuffer(fboA); gl.deleteTexture(texA); }
-    if (fboB) { gl.deleteFramebuffer(fboB); gl.deleteTexture(texB); }
+    if (fboA) {
+      gl.deleteFramebuffer(fboA);
+      gl.deleteTexture(texA);
+    }
+    if (fboB) {
+      gl.deleteFramebuffer(fboB);
+      gl.deleteTexture(texB);
+    }
 
     function makeFbo() {
       const fb = gl.createFramebuffer();
@@ -94,8 +99,12 @@ export function createFastBlur(gl) {
       return { fb, tx };
     }
 
-    const a = makeFbo(); fboA = a.fb; texA = a.tx;
-    const b = makeFbo(); fboB = b.fb; texB = b.tx;
+    const a = makeFbo();
+    fboA = a.fb;
+    texA = a.tx;
+    const b = makeFbo();
+    fboB = b.fb;
+    texB = b.tx;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
@@ -128,8 +137,14 @@ export function createFastBlur(gl) {
   }
 
   function destroy() {
-    if (fboA) { gl.deleteFramebuffer(fboA); gl.deleteTexture(texA); }
-    if (fboB) { gl.deleteFramebuffer(fboB); gl.deleteTexture(texB); }
+    if (fboA) {
+      gl.deleteFramebuffer(fboA);
+      gl.deleteTexture(texA);
+    }
+    if (fboB) {
+      gl.deleteFramebuffer(fboB);
+      gl.deleteTexture(texB);
+    }
     gl.deleteBuffer(quadBuf);
     gl.deleteProgram(p);
   }

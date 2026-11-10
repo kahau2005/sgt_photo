@@ -10,7 +10,7 @@
   --fs-cyan: #00d2d3;
   --fs-green: #00e676;
   --fs-gold: #ffd60a;
-  --fs-font: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+  --fs-font: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
 }
 
 body.fs-body {
@@ -294,10 +294,14 @@ body.fs-body {
   aspect-ratio: var(--fs-aspect, 16 / 9);
   border-radius: 16px;
   overflow: hidden;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 10px 40px rgba(0, 0, 0, 0.85),
+    0 0 0 1px rgba(255, 255, 255, 0.12);
   background: #0c0f14;
   cursor: crosshair;
-  transition: width 0.25s ease, aspect-ratio 0.25s ease;
+  transition:
+    width 0.25s ease,
+    aspect-ratio 0.25s ease;
 }
 
 .fs-canvas {
@@ -307,7 +311,8 @@ body.fs-body {
   object-fit: cover;
 }
 
-.fs-hidden-video, .fs-hidden-img {
+.fs-hidden-video,
+.fs-hidden-img {
   display: none;
 }
 
@@ -377,8 +382,12 @@ body.fs-body {
   animation: fsPulse 1s infinite alternate;
 }
 @keyframes fsPulse {
-  from { opacity: 0.4; }
-  to { opacity: 1; }
+  from {
+    opacity: 0.4;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 /* Right Inspector Panel */
@@ -401,7 +410,9 @@ body.fs-body {
   scrollbar-width: none;
   flex-shrink: 0;
 }
-.fs-tabs::-webkit-scrollbar { display: none; }
+.fs-tabs::-webkit-scrollbar {
+  display: none;
+}
 
 .fs-tab {
   flex: 1 1 0;
@@ -416,7 +427,9 @@ body.fs-body {
   text-align: center;
   white-space: nowrap;
   position: relative;
-  transition: color 0.15s ease, background 0.15s ease;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease;
   display: inline-flex;
   flex-direction: column;
   align-items: center;
@@ -440,7 +453,7 @@ body.fs-body {
   color: #ff6b5e;
 }
 .fs-tab.active::after {
-  content: '';
+  content: "";
   position: absolute;
   bottom: 0;
   left: 16%;
@@ -538,7 +551,12 @@ body.fs-body {
 }
 
 .fs-slider-val {
-  font: 700 11px ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font:
+    700 11px ui-monospace,
+    "SF Mono",
+    Menlo,
+    Consolas,
+    monospace;
   font-variant-numeric: tabular-nums;
   color: var(--fs-cyan);
   background: rgba(0, 210, 211, 0.09);
@@ -578,15 +596,21 @@ body.fs-body {
   border: 3.5px solid var(--fs-accent);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
   cursor: pointer;
-  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
 }
 .fs-range::-webkit-slider-thumb:hover {
   transform: scale(1.15);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55), 0 0 0 6px rgba(184, 30, 32, 0.16);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.55),
+    0 0 0 6px rgba(184, 30, 32, 0.16);
 }
 .fs-range::-webkit-slider-thumb:active {
   transform: scale(1.22);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55), 0 0 0 8px rgba(184, 30, 32, 0.26);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.55),
+    0 0 0 8px rgba(184, 30, 32, 0.26);
 }
 
 /* Firefox */
@@ -612,7 +636,9 @@ body.fs-body {
   scrollbar-width: none;
   padding-bottom: 4px;
 }
-.fs-subcat-tabs::-webkit-scrollbar { display: none; }
+.fs-subcat-tabs::-webkit-scrollbar {
+  display: none;
+}
 
 .fs-subcat-btn {
   padding: 4px 10px;
@@ -736,6 +762,12 @@ body.fs-body {
   animation: fsFadeIn 0.25s ease-out;
 }
 @keyframes fsFadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
