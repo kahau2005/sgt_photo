@@ -171,6 +171,7 @@ export default function FilterStudio() {
 
   // Refs
   const canvasRef = useRef(null);
+  const canvasBoxRef = useRef(null); // Khung preview ngoài canvas (điều khiển tỉ lệ hiển thị)
   const videoRef = useRef(null);
   const sampleImgRef = useRef(null);
   const streamRef = useRef(null);
@@ -190,7 +191,8 @@ export default function FilterStudio() {
     if (modelKey === 'camera') {
       if (sampleImgRef.current) sampleImgRef.current = null;
       navigator.mediaDevices?.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 1280 } },
+        // Webcam laptop gốc 16:9 ngang — xin đúng tỉ lệ để nhận đủ khung hình rộng
+        video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       }).then(s => {
         streamRef.current = s;
@@ -249,6 +251,12 @@ export default function FilterStudio() {
           if (cv.width !== sw || cv.height !== sh) {
             cv.width = sw;
             cv.height = sh;
+            // Đặt khung preview bám đúng tỉ lệ nguồn (webcam 16:9 → khung ngang rộng full)
+            const box = canvasBoxRef.current;
+            if (box && sw > 0 && sh > 0) {
+              box.style.setProperty('--fs-aspect', `${sw} / ${sh}`);
+              box.style.setProperty('--fs-aspect-num', String(sw / sh));
+            }
           }
 
           // 1. Nhận diện khuôn mặt (MediaPipe FaceLandmarker)
@@ -307,6 +315,17 @@ export default function FilterStudio() {
       if (animRef.current) cancelAnimationFrame(animRef.current);
     };
   }, [modelKey, stickers, beauty, look, color, showWireframe, snappedAnchor, selectedStkIdx, compareBefore]);
+
+  // Tô màu phần track slider đã kéo qua — tính % từ min/max/value, chạy sau mỗi lần render
+  useEffect(() => {
+    document.querySelectorAll('.fs-range').forEach(el => {
+      const min = +el.min || 0;
+      const max = +el.max || 0;
+      const val = +el.value || 0;
+      const p = max > min ? ((val - min) / (max - min)) * 100 : 0;
+      el.style.setProperty('--p', `${Math.min(100, Math.max(0, p)).toFixed(1)}%`);
+    });
+  });
 
   // Đổi toạ độ Pointer sang toạ độ Canvas
   const getCanvasPoint = useCallback(e => {
@@ -668,12 +687,13 @@ export default function FilterStudio() {
 
           {/* Canvas Box (Direct Touch/Mouse Dragging) */}
           <div
+            ref={canvasBoxRef}
             className="fs-canvas-box"
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
           >
-            <canvas ref={canvasRef} className="fs-canvas" width={720} height={1280} />
+            <canvas ref={canvasRef} className="fs-canvas" width={1920} height={1080} />
             <video ref={videoRef} className="fs-hidden-video" playsInline muted autoPlay />
           </div>
 

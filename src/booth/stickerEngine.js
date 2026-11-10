@@ -415,7 +415,7 @@ export function drawCustomStickers(c, faces, area, stickers, warp = { eyes: 0, s
 /**
  * Vẽ khung màng lưới các điểm neo (Landmark Wireframe) để người dùng dễ quan sát khi thiết kế
  */
-export function drawAnchorWireframe(c, faces, area, activeAnchor = null) {
+export function drawAnchorWireframe(c, faces, area, activeAnchor = null, mirror = false) {
   if (!c || !faces || !faces.length) return;
 
   const isRect = area && typeof area.w === 'number';
@@ -463,7 +463,17 @@ export function drawAnchorWireframe(c, faces, area, activeAnchor = null) {
       c.font = '700 10px "Be Vietnam Pro", sans-serif';
       c.fillStyle = '#ffffff';
       c.textAlign = 'center';
-      c.fillText(kp.label, p.x, p.y - (isActive ? 18 : 10));
+
+      // Khử lật chữ khi canvas đang ở chế độ đảo gương camera
+      if (mirror) {
+        c.save();
+        c.translate(p.x, p.y - (isActive ? 18 : 10));
+        c.scale(-1, 1);
+        c.fillText(kp.label, 0, 0);
+        c.restore();
+      } else {
+        c.fillText(kp.label, p.x, p.y - (isActive ? 18 : 10));
+      }
       c.restore();
     }
   }
