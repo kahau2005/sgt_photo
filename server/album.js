@@ -373,7 +373,10 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
     }
 
     events = events.filter(
-      (e) => e.slug !== "sgt-ar-filters-store" && e.slug !== "__sgt_ar_filters_store__",
+      (e) =>
+        e.slug !== "sgt-ar-filters-store" &&
+        e.slug !== "__sgt_ar_filters_store__" &&
+        e.slug !== "sgt-reels-feed-store",
     );
     const ids = events.map((e) => e.id);
     const itemFields = hasCloudinaryFields
@@ -1212,6 +1215,211 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
     return true;
   }
 
+  /* ---------- Quản lý Bảng tin Reel & Khoảnh khắc lưu trong Odoo ---------- */
+  const REELS_STORE_SLUG = "sgt-reels-feed-store";
+  let reelsCache = null,
+    reelsAt = 0;
+
+  async function ensureReelsStoreEvent() {
+    const rows = await odoo.call(
+      "sgt.album.event",
+      "search_read",
+      [[["slug", "=", REELS_STORE_SLUG]]],
+      {
+        fields: ["id", "name", "active", "description"],
+        limit: 1,
+        context: { active_test: false },
+      },
+    );
+    const storeTitle = "🎬 Bảng tin Reel & Khoảnh khắc (Reels Feed)";
+    if (rows.length) {
+      const storeId = rows[0].id;
+      if (!rows[0].active || rows[0].name !== storeTitle) {
+        await odoo.call(
+          "sgt.album.event",
+          "write",
+          [
+            [storeId],
+            {
+              name: storeTitle,
+              organizer: "Saigon Trade Reels",
+              description:
+                "Kho lưu trữ các bài đăng Reel & Khoảnh khắc từ người dùng (mỗi dòng bên dưới là 1 bài đăng).",
+              active: true,
+            },
+          ],
+          { context: { active_test: false } },
+        );
+      }
+      return storeId;
+    }
+    return odoo.call(
+      "sgt.album.event",
+      "create",
+      [
+        {
+          name: storeTitle,
+          slug: REELS_STORE_SLUG,
+          organizer: "Saigon Trade Reels",
+          description:
+            "Kho lưu trữ các bài đăng Reel & Khoảnh khắc từ người dùng (mỗi dòng bên dưới là 1 bài đăng).",
+          date_start: new Date().toISOString().slice(0, 10),
+          active: true,
+        },
+      ],
+      { context: { active_test: false } },
+    );
+  }
+
+  async function readReelItemsFromOdoo() {
+    const storeId = await ensureReelsStoreEvent();
+    const items = await odoo.call(
+      "sgt.album.event.item",
+      "search_read",
+      [[["event_id", "=", storeId]]],
+      {
+        fields: [
+          "id",
+          "name",
+          "organizer",
+          "description",
+          "poster_url",
+          "poster_thumb_url",
+          "write_date",
+          "create_date",
+        ],
+        order: "id desc",
+        context: { active_test: false },
+      },
+    );
+    return items.map((it) => {
+      let cfg = {};
+      try {
+        cfg = JSON.parse(it.description || "{}");
+      } catch (e) {}
+      const rawTitle = String(it.name || cfg.caption || "Bài viết Reel").trim();
+      return {
+        ...cfg,
+        id: it.organizer || cfg.id || "reel_" + it.id,
+        odooId: it.id,
+        author: cfg.author || {
+          name: rawTitle.replace(/^🎬\s*\[(.*?)\]\s*/, "$1") || "Thành viên Saigon Trade",
+          login: "",
+        },
+        caption: cfg.caption || rawTitle.replace(/^🎬\s*\[.*?\]\s*/, "") || "",
+        photos:
+          cfg.photos ||
+          (it.poster_url
+            ? [
+                {
+                  id: "p_" + it.id,
+                  src: it.poster_url,
+                  thumb: it.poster_thumb_url || it.poster_url,
+                  type: "photo",
+                },
+              ]
+            : []),
+        likes: Array.isArray(cfg.likes) ? cfg.likes : [],
+        comments: Array.isArray(cfg.comments) ? cfg.comments : [],
+        createdAt: it.create_date || cfg.createdAt || new Date().toISOString(),
+        updatedAt: it.write_date || cfg.updatedAt || new Date().toISOString(),
+      };
+    });
+  }
+
+  async function getReels(fresh = false) {
+    if (!fresh && reelsCache && Date.now() - reelsAt < 2000) return reelsCache;
+    try {
+      const list = await readReelItemsFromOdoo();
+      reelsCache = list;
+      reelsAt = Date.now();
+      return list;
+    } catch (err) {
+      console.warn("[reels] Chưa đọc được Reels từ Odoo, dùng cache:", err.message);
+      return reelsCache || [];
+    }
+  }
+
+  async function saveReel(rawReel, user = null) {
+    const code = String(
+      rawReel.id || "reel_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    )
+      .trim()
+      .slice(0, 80);
+    const authorName = (user && user.name) || rawReel.author?.name || "Thành viên Saigon Trade";
+    const authorLogin = (user && user.login) || rawReel.author?.login || "";
+    const authorUid = (user && user.uid) || rawReel.author?.uid || null;
+    const caption = String(rawReel.caption || "").trim();
+
+    const cleanReel = {
+      id: code,
+      author: {
+        uid: authorUid,
+        name: authorName,
+        login: authorLogin,
+      },
+      caption,
+      photos: Array.isArray(rawReel.photos) ? rawReel.photos : [],
+      likes: Array.isArray(rawReel.likes) ? rawReel.likes : [],
+      comments: Array.isArray(rawReel.comments) ? rawReel.comments : [],
+      createdAt: rawReel.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    const configJson = JSON.stringify(cleanReel, null, 2);
+    const firstPhoto = cleanReel.photos[0] || null;
+
+    const storeId = await ensureReelsStoreEvent();
+    const existingItems = await odoo.call(
+      "sgt.album.event.item",
+      "search_read",
+      [[["event_id", "=", storeId], ["organizer", "=", code]]],
+      { fields: ["id"], limit: 1, context: { active_test: false } },
+    );
+
+    const itemVals = {
+      event_id: storeId,
+      name: `🎬 [${authorName}] ${caption ? caption.slice(0, 70) : "Khoảnh khắc sự kiện"}`,
+      organizer: code,
+      description: configJson,
+      poster_url: firstPhoto?.src || false,
+      poster_thumb_url: firstPhoto?.thumb || firstPhoto?.src || false,
+      poster_width: firstPhoto?.w || 0,
+      poster_height: firstPhoto?.h || 0,
+    };
+
+    if (existingItems.length) {
+      await odoo.call("sgt.album.event.item", "write", [[existingItems[0].id], itemVals], {
+        context: { skip_cloudinary_intercept: true },
+      });
+      cleanReel.odooId = existingItems[0].id;
+    } else {
+      const newId = await odoo.call("sgt.album.event.item", "create", [itemVals], {
+        context: { skip_cloudinary_intercept: true },
+      });
+      cleanReel.odooId = newId;
+    }
+
+    reelsCache = null;
+    return cleanReel;
+  }
+
+  async function deleteReel(code) {
+    const cleanCode = String(code || "").trim();
+    if (!cleanCode) return false;
+    const storeId = await ensureReelsStoreEvent();
+    const existing = await odoo.call(
+      "sgt.album.event.item",
+      "search_read",
+      [[["event_id", "=", storeId], ["organizer", "=", cleanCode]]],
+      { fields: ["id"], context: { active_test: false } },
+    );
+    if (existing.length) {
+      await odoo.call("sgt.album.event.item", "unlink", [existing.map((r) => r.id)]);
+    }
+    reelsCache = null;
+    return true;
+  }
+
   return {
     get,
     eventOut,
@@ -1230,5 +1438,8 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
     getFilters,
     saveFilter,
     deleteFilter,
+    getReels,
+    saveReel,
+    deleteReel,
   };
 }
