@@ -21,6 +21,7 @@ import Countdown from "./Countdown.jsx";
 import PhotoSection from "./PhotoSection.jsx";
 import PhotoQuiz from "../event/PhotoQuiz.jsx";
 import Booth from "../booth/Booth.jsx";
+import ReelSection from "./ReelSection.jsx";
 import CameraFab, { Viewfinder } from "../ui/CameraFab.jsx";
 
 /* chữ xoay vòng trong tiêu đề hero */
@@ -163,6 +164,7 @@ export default function HomePage() {
     return () => window.removeEventListener("hashchange", on);
   }, []);
   const [booth, setBooth] = useState({ open: false, mode: "camera", seq: 0, eventId: "" });
+  const [createReelPhoto, setCreateReelPhoto] = useState(null);
   const gridRef = useRef(null);
   useCardTilt(gridRef, ".ev-card");
   const openBooth = useCallback(
@@ -312,6 +314,7 @@ export default function HomePage() {
         nav={[
           ...(upcoming ? [["#dem-nguoc", "Sắp diễn ra"]] : []),
           ["#su-kien", "Sự kiện"],
+          ["#reel", "Reel"],
           ...(events && stats.photos >= 4 ? [["#minigame", "Minigame"]] : []),
           ["#chup-anh", "Chụp ảnh"],
           ["#quan-tri", "Quản trị", true],
@@ -566,6 +569,12 @@ export default function HomePage() {
         </div>
       </section>
 
+      <ReelSection
+        say={say}
+        createReelPhoto={createReelPhoto}
+        onClearCreateReelPhoto={() => setCreateReelPhoto(null)}
+      />
+
       {events && stats.photos >= 4 ? (
         <section className="section alt game-section" id="minigame">
           <div className="wrap">
@@ -677,6 +686,10 @@ export default function HomePage() {
         live={live}
         initialEventId={booth.eventId}
         onShared={() => load()}
+        onPostReel={(photo) => {
+          closeBooth();
+          setCreateReelPhoto(photo);
+        }}
       />
       <Toast st={toast} />
     </>

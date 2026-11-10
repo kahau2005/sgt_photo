@@ -52,6 +52,7 @@ const db = loadDb();
 db.sessions ||= {};
 db.dims ||= {};
 db.settings ||= structuredClone(SEED.settings);
+db.reels ||= [];
 /* album giờ nằm ở Odoo: db.events / db.photos cũ (dữ liệu cục bộ trước đây) không còn được dùng, giữ nguyên để có thể chuyển sang Odoo */
 let saveT = null;
 function save() {
@@ -519,12 +520,31 @@ app.post(
 
 app.delete(
   "/api/anh/:id",
-  needAdmin,
+  needUser,
   route(async (req, res) => {
     const id = Number(req.params.id),
       s = await album.get();
-    if (!s.media.some((m) => m.id === id)) return fail(res, 404, "Không tìm thấy ảnh này.");
+    const media = s.media.find((m) => m.id === id);
+    if (!media) return fail(res, 404, "Không tìm thấy ảnh này.");
+    const uploaderId = Array.isArray(media.uploaded_by)
+      ? media.uploaded_by[0]
+      : media.uploaded_by;
+    const isOwner =
+      (uploaderId && uploaderId === req.user.uid) ||
+      (media.person &&
+        media.person.trim().toLowerCase() === req.user.name.trim().toLowerCase());
+    const isAdmin = !!req.user.admin;
+    if (!isOwner && !isAdmin) {
+      return fail(
+        res,
+        403,
+        "Bạn không có quyền xoá ảnh này (chỉ người đăng và quản trị viên mới có quyền xoá).",
+      );
+    }
     await album.removeMedia(id);
+    console.log(
+      `[album] ${req.user.login} đã xoá ảnh #${id} trong buổi ${media.event_id?.[1] || media.event_id}`,
+    );
     res.json({ ok: true });
   }),
 );
@@ -594,6 +614,179 @@ app.delete(
     if (!code) return fail(res, 422, "Mã bộ lọc không hợp lệ.");
     await album.deleteFilter(code);
     console.log(`[filter] Đã xoá AR Filter ${code} khỏi Odoo`);
+    res.json({ ok: true });
+  }),
+);
+
+/* ---------- Bảng tin Reel (đăng bài kèm ảnh từ album, like, bình luận) ---------- */
+function reelOut(r, currentUserLogin) {
+  const likes = Array.isArray(r.likes) ? r.likes : [];
+  const comments = Array.isArray(r.comments) ? r.comments : [];
+  return {
+    id: r.id,
+    author: r.author || { name: "Thành viên Saigon Trade", login: "" },
+    caption: r.caption || "",
+    photos: r.photos || [],
+    likeCount: likes.length,
+    commentCount: comments.length,
+    isLiked: !!(currentUserLogin && likes.includes(currentUserLogin)),
+    comments: comments.map((c) => ({
+      id: c.id,
+      author: c.author || { name: "Thành viên", login: "" },
+      text: c.text,
+      createdAt: c.createdAt,
+    })),
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt || r.createdAt,
+  };
+}
+
+app.get(
+  "/api/reels",
+  route(async (req, res) => {
+    db.reels ||= [];
+    const list = db.reels.map((r) => reelOut(r, req.user?.login));
+    res.json({ reels: list });
+  }),
+);
+
+app.get(
+  "/api/reels/album-photos",
+  route(async (req, res) => {
+    const s = await album.get();
+    const evMap = new Map(s.events.map((e) => [e.id, e.name]));
+    const photos = s.media.map((m) => {
+      const p = album.photoOut(m);
+      const evId = Array.isArray(m.event_id) ? m.event_id[0] : m.event_id;
+      const evName = (Array.isArray(m.event_id) && m.event_id[1]) || evMap.get(evId) || "Sự kiện";
+      return {
+        ...p,
+        eventId: evId ? String(evId) : null,
+        eventName: evName,
+      };
+    });
+    res.json({ photos });
+  }),
+);
+
+app.post(
+  "/api/reels",
+  needUser,
+  route(async (req, res) => {
+    const b = req.body || {};
+    const caption = norm(b.caption || "");
+    const photos = Array.isArray(b.photos) ? b.photos : [];
+    if (!photos.length) {
+      return fail(res, 422, "Hãy chọn ít nhất một ảnh từ album để đăng Reel.");
+    }
+    const cleanPhotos = photos.slice(0, 10).map((p) => ({
+      id: String(p.id || Date.now().toString(36)),
+      src: String(p.src || ""),
+      thumb: String(p.thumb || p.src || ""),
+      w: Number(p.w) || null,
+      h: Number(p.h) || null,
+      type: p.type === "video" ? "video" : "photo",
+      eventName: String(p.eventName || ""),
+      eventId: p.eventId ? String(p.eventId) : "",
+    }));
+    const newReel = {
+      id: "reel_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      author: {
+        uid: req.user.uid,
+        name: req.user.name,
+        login: req.user.login,
+      },
+      caption,
+      photos: cleanPhotos,
+      likes: [],
+      comments: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    db.reels ||= [];
+    db.reels.unshift(newReel);
+    save();
+    console.log(`[reel] ${req.user.login} đã đăng Reel mới #${newReel.id}`);
+    res.json({ ok: true, reel: reelOut(newReel, req.user.login) });
+  }),
+);
+
+app.post(
+  "/api/reels/:id/like",
+  needUser,
+  route(async (req, res) => {
+    const id = req.params.id;
+    db.reels ||= [];
+    const reel = db.reels.find((r) => r.id === id);
+    if (!reel) return fail(res, 404, "Không tìm thấy bài viết Reel này.");
+    reel.likes = Array.isArray(reel.likes) ? reel.likes : [];
+    const idx = reel.likes.indexOf(req.user.login);
+    let isLiked = false;
+    if (idx >= 0) {
+      reel.likes.splice(idx, 1);
+      isLiked = false;
+    } else {
+      reel.likes.push(req.user.login);
+      isLiked = true;
+    }
+    reel.updatedAt = new Date().toISOString();
+    save();
+    res.json({ ok: true, isLiked, likeCount: reel.likes.length });
+  }),
+);
+
+app.post(
+  "/api/reels/:id/comments",
+  needUser,
+  route(async (req, res) => {
+    const id = req.params.id;
+    const text = norm(req.body?.text || "");
+    if (!text) return fail(res, 422, "Nội dung bình luận không được để trống.");
+    if (text.length > 500) return fail(res, 422, "Bình luận tối đa 500 ký tự.");
+    db.reels ||= [];
+    const reel = db.reels.find((r) => r.id === id);
+    if (!reel) return fail(res, 404, "Không tìm thấy bài viết Reel này.");
+    reel.comments = Array.isArray(reel.comments) ? reel.comments : [];
+    const newComment = {
+      id: "cmt_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      author: {
+        uid: req.user.uid,
+        name: req.user.name,
+        login: req.user.login,
+      },
+      text,
+      createdAt: new Date().toISOString(),
+    };
+    reel.comments.push(newComment);
+    reel.updatedAt = new Date().toISOString();
+    save();
+    res.json({ ok: true, comment: newComment, comments: reel.comments });
+  }),
+);
+
+app.delete(
+  "/api/reels/:id",
+  needUser,
+  route(async (req, res) => {
+    const id = req.params.id;
+    db.reels ||= [];
+    const idx = db.reels.findIndex((r) => r.id === id);
+    if (idx < 0) return fail(res, 404, "Không tìm thấy bài viết Reel này.");
+    const reel = db.reels[idx];
+    const isOwner =
+      (reel.author?.login && reel.author.login === req.user.login) ||
+      (reel.author?.uid && reel.author.uid === req.user.uid);
+    const isAdminUser = !!req.user.admin;
+    if (!isOwner && !isAdminUser) {
+      return fail(
+        res,
+        403,
+        "Bạn không có quyền xoá bài viết này (chỉ người đăng và quản trị viên mới có quyền xoá).",
+      );
+    }
+    db.reels.splice(idx, 1);
+    save();
+    console.log(`[reel] ${req.user.login} đã xoá Reel #${id}`);
     res.json({ ok: true });
   }),
 );

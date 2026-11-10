@@ -125,7 +125,7 @@ function AlbumShare({ getResult, kind, events, live, defaultEvId, onClose, onDon
           `Đã chia sẻ ${what} vào album “${e ? e.name : ev}”` +
             (d.odoo ? " (đã lưu vào Odoo)" : ""),
         );
-        onDone(ev);
+        onDone(ev, d.photo);
       },
       (er) => {
         setPct(-1);
@@ -217,6 +217,7 @@ export default function Booth({
   live = null,
   initialEventId = "",
   onShared,
+  onPostReel,
 }) {
   const engRef = useRef(null);
   if (!engRef.current) engRef.current = createBoothEngine();
@@ -1152,10 +1153,32 @@ export default function Booth({
         )}
         <div className="acts">
           {isShared ? (
-            <a className="btn btn-primary" href={"/su-kien/" + shared.event}>
-              <Icon name="check" size={17} />
-              Đã chia sẻ · Xem album
-            </a>
+            <>
+              <a className="btn btn-primary" href={"/su-kien/" + shared.event}>
+                <Icon name="check" size={17} />
+                Đã chia sẻ · Xem album
+              </a>
+              <button
+                className="btn btn-primary btn-shine"
+                type="button"
+                style={{ background: "linear-gradient(135deg, #b81e20, #e0245e)" }}
+                onClick={() => {
+                  if (onPostReel) {
+                    onPostReel(
+                      shared.photo || {
+                        src: u.resUrl,
+                        thumb: u.resUrl,
+                        type: resVideo ? "video" : "photo",
+                        eventId: shared.event,
+                      },
+                    );
+                  }
+                }}
+              >
+                <Icon name="reel" size={17} />
+                Đăng lên Reel
+              </button>
+            </>
           ) : (
             <button className="btn btn-primary" type="button" onClick={() => setSheet(true)}>
               <Icon name="folder" size={17} />
@@ -1194,8 +1217,8 @@ export default function Booth({
             defaultEvId={activeFrameEvent ? activeFrameEvent.id : ""}
             say={say}
             onClose={() => setSheet(false)}
-            onDone={(id) => {
-              setShared({ url: u.resUrl, event: id });
+            onDone={(id, photo) => {
+              setShared({ url: u.resUrl, event: id, photo: photo || null });
               setSheet(false);
               if (onShared) onShared(id);
             }}

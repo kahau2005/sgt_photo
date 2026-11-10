@@ -1,0 +1,751 @@
+/* ==========================================================================
+   Saigon Trade · Bảng tin Reel dạng Tinder Card Stack (Load 5 bài, Chuyển đè lên)
+   - Máy tính: Có nút chuyển bài qua lại (nút 2 bên + thanh công cụ)
+   - Điện thoại: Ẩn toàn bộ nút chuyển, thay hoàn toàn bằng thao tác vuốt (Swipe)
+   ========================================================================== */
+
+/* Section Reel */
+.reel-sec {
+  position: relative;
+  padding: 60px 0 80px;
+  overflow: hidden;
+}
+
+.reel-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 28px;
+  flex-wrap: wrap;
+}
+
+.reel-head-text h2 {
+  font-size: clamp(24px, 4vw, 34px);
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+  margin: 6px 0 8px;
+}
+
+.reel-head-text p {
+  color: var(--ink-2);
+  font-size: 15px;
+  margin: 0;
+  max-width: 580px;
+}
+
+.reel-head-acts {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Banner nhắc nhở đăng nhập */
+.reel-guest-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: linear-gradient(135deg, rgba(184, 30, 32, 0.08), rgba(239, 90, 93, 0.05));
+  border: 1px solid rgba(184, 30, 32, 0.18);
+  border-radius: 16px;
+  padding: 14px 20px;
+  margin-bottom: 30px;
+  box-shadow: 0 4px 16px rgba(184, 30, 32, 0.04);
+}
+
+.reel-guest-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.reel-guest-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--red);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   Khung chứa Tinder Card Stack (Chồng 5 thẻ bài)
+   ========================================================================== */
+.tinder-container {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.tinder-stack-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 9 / 14;
+  max-height: 620px;
+  min-height: 480px;
+  perspective: 1200px;
+  margin: 0 auto;
+}
+
+/* Từng thẻ bài trong Stack */
+.tinder-card {
+  position: absolute;
+  inset: 0;
+  border-radius: 26px;
+  overflow: hidden;
+  background: #11151a;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.28), 0 2px 10px rgba(0, 0, 0, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  user-select: none;
+  touch-action: pan-y;
+  transition: transform 0.35s cubic-bezier(0.25, 0.8, 0.25, 1),
+              opacity 0.35s cubic-bezier(0.25, 0.8, 0.25, 1),
+              filter 0.35s cubic-bezier(0.25, 0.8, 0.25, 1);
+  will-change: transform, opacity;
+}
+
+/* Khi đang kéo (dragging) thì tắt transition để mượt theo tay */
+.tinder-card.is-dragging {
+  transition: none !important;
+  cursor: grabbing;
+}
+
+/* Thẻ bài phía trước (Active Top Card) */
+.tinder-card.card-layer-0 {
+  z-index: 5;
+  transform: translateY(0) scale(1);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Thẻ bài thứ 2 đè bên dưới */
+.tinder-card.card-layer-1 {
+  z-index: 4;
+  transform: translateY(14px) scale(0.96);
+  opacity: 0.92;
+  filter: brightness(0.92);
+  pointer-events: none;
+}
+
+/* Thẻ bài thứ 3 đè bên dưới */
+.tinder-card.card-layer-2 {
+  z-index: 3;
+  transform: translateY(28px) scale(0.92);
+  opacity: 0.80;
+  filter: brightness(0.84);
+  pointer-events: none;
+}
+
+/* Thẻ bài thứ 4 đè bên dưới */
+.tinder-card.card-layer-3 {
+  z-index: 2;
+  transform: translateY(42px) scale(0.88);
+  opacity: 0.60;
+  filter: brightness(0.76);
+  pointer-events: none;
+}
+
+/* Thẻ bài thứ 5 đè bên dưới cùng */
+.tinder-card.card-layer-4 {
+  z-index: 1;
+  transform: translateY(56px) scale(0.84);
+  opacity: 0.38;
+  filter: brightness(0.68);
+  pointer-events: none;
+}
+
+/* Hiệu ứng bay ra ngoài khi chuyển bài (Fly Out) */
+.tinder-card.fly-out-left {
+  transform: translate(-140%, -10px) rotate(-24deg) !important;
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
+.tinder-card.fly-out-right {
+  transform: translate(140%, -10px) rotate(24deg) !important;
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
+.tinder-card.fly-in-top {
+  animation: cardFlyIn 0.35s cubic-bezier(0.18, 0.89, 0.32, 1.28) forwards;
+}
+
+@keyframes cardFlyIn {
+  from {
+    transform: translateY(-80px) scale(1.08) rotate(-4deg);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0) scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+/* ==========================================================================
+   Nội dung bên trong thẻ bài Reel (Tinder Card Inner)
+   ========================================================================== */
+.tinder-card-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* Vùng hiển thị ảnh / video toàn màn hình thẻ bài */
+.tinder-media {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Thanh phân đoạn nhiều ảnh kiểu Story (Segmented Progress Bars) */
+.tinder-story-bars {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  gap: 5px;
+  z-index: 10;
+}
+
+.tinder-story-bar {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.35);
+  overflow: hidden;
+}
+
+.tinder-story-bar.active {
+  background: #fff;
+  box-shadow: 0 0 4px rgba(255, 255, 255, 0.8);
+}
+
+/* Lớp phủ Header trên cùng thẻ bài: Avatar, Tên, Xoá */
+.tinder-top-bar {
+  position: absolute;
+  top: 18px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 10;
+  pointer-events: auto;
+}
+
+.tinder-author-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(10px);
+  padding: 5px 12px 5px 6px;
+  border-radius: 30px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.tinder-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--red), var(--red-dark));
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-transform: uppercase;
+}
+
+.tinder-author-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.tinder-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  line-height: 1.2;
+}
+
+.tinder-time {
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.tinder-del-btn {
+  background: rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: rgba(255, 255, 255, 0.85);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.tinder-del-btn:hover {
+  background: rgba(180, 35, 24, 0.85);
+  color: #fff;
+}
+
+/* Các vùng chạm chuyển ảnh trong bài (Tap Left/Right to browse photos) */
+.tinder-tap-zone {
+  position: absolute;
+  top: 60px;
+  bottom: 120px;
+  width: 35%;
+  z-index: 5;
+  cursor: pointer;
+}
+
+.tinder-tap-zone.left {
+  left: 0;
+}
+
+.tinder-tap-zone.right {
+  right: 0;
+}
+
+/* Con dấu Thích (LIKE) và Bỏ qua (PASS) khi kéo thẻ bài */
+.tinder-stamp {
+  position: absolute;
+  top: 70px;
+  padding: 6px 14px;
+  border-radius: 10px;
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  z-index: 20;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.tinder-stamp.like {
+  right: 20px;
+  border: 3px solid #2ecc71;
+  color: #2ecc71;
+  transform: rotate(14deg);
+  background: rgba(46, 204, 113, 0.15);
+}
+
+.tinder-stamp.pass {
+  left: 20px;
+  border: 3px solid #e74c3c;
+  color: #e74c3c;
+  transform: rotate(-14deg);
+  background: rgba(231, 76, 60, 0.15);
+}
+
+/* Tim nảy lên khi nhấp đúp (Double-tap) */
+.tinder-heart-pop {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0);
+  color: #ff2b54;
+  pointer-events: none;
+  z-index: 25;
+  animation: heartPopAnim 0.75s ease-out forwards;
+}
+
+/* Lớp phủ thông tin dưới đáy thẻ bài (Caption, Event Tag, Floating Actions) */
+.tinder-bottom-overlay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 50px 18px 20px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.65) 55%, transparent 100%);
+  color: #fff;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  pointer-events: auto;
+}
+
+.tinder-event-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(184, 30, 32, 0.75);
+  backdrop-filter: blur(6px);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 12px;
+  align-self: flex-start;
+  max-width: 90%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tinder-caption {
+  font-size: 14px;
+  line-height: 1.45;
+  margin: 0;
+  color: rgba(255, 255, 255, 0.95);
+  word-break: break-word;
+}
+
+/* Thanh hành động tương tác tích hợp ngay trên card */
+.tinder-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 4px;
+}
+
+.tinder-act-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tinder-pill-btn {
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #fff;
+  padding: 6px 14px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.tinder-pill-btn:hover {
+  background: rgba(255, 255, 255, 0.3);
+  transform: scale(1.05);
+}
+
+.tinder-pill-btn.liked {
+  background: rgba(224, 36, 94, 0.25);
+  border-color: rgba(224, 36, 94, 0.6);
+  color: #ff3366;
+}
+
+/* ==========================================================================
+   Điều hướng trên MÁY TÍNH (Desktop Controls) & Ẩn trên ĐIỆN THOẠI (Mobile)
+   ========================================================================== */
+
+/* Nút mũi tên lớn 2 bên thẻ bài (Chỉ hiện trên máy tính) */
+.tinder-desktop-nav-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 8px 24px rgba(29, 35, 43, 0.15);
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+  transition: all 0.22s ease;
+}
+
+.tinder-desktop-nav-btn:hover {
+  background: var(--red);
+  color: #fff;
+  transform: translateY(-50%) scale(1.1);
+  box-shadow: 0 10px 28px rgba(184, 30, 32, 0.35);
+}
+
+.tinder-desktop-nav-btn.prev {
+  left: -70px;
+}
+
+.tinder-desktop-nav-btn.next {
+  right: -70px;
+}
+
+/* Thanh nút thao tác bên dưới thẻ bài trên máy tính */
+.tinder-desktop-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  margin-top: 26px;
+  width: 100%;
+}
+
+.tinder-action-circle {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: none;
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--ink);
+  transition: all 0.2s ease;
+}
+
+.tinder-action-circle:hover {
+  transform: scale(1.12);
+}
+
+.tinder-action-circle.pass-btn:hover {
+  background: #fef0f0;
+  color: #e74c3c;
+  box-shadow: 0 8px 24px rgba(231, 76, 60, 0.25);
+}
+
+.tinder-action-circle.heart-btn {
+  width: 60px;
+  height: 60px;
+  color: #e0245e;
+  box-shadow: 0 8px 26px rgba(224, 36, 94, 0.2);
+}
+
+.tinder-action-circle.heart-btn:hover {
+  background: #fff0f3;
+  transform: scale(1.15);
+  box-shadow: 0 10px 30px rgba(224, 36, 94, 0.35);
+}
+
+.tinder-action-circle.next-btn:hover {
+  background: #f0f7fe;
+  color: #3498db;
+  box-shadow: 0 8px 24px rgba(52, 152, 219, 0.25);
+}
+
+.tinder-counter-badge {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-3);
+  padding: 6px 14px;
+  border-radius: 20px;
+  background: var(--soft);
+}
+
+/* GỢI Ý VUỐT TRÊN ĐIỆN THOẠI */
+.tinder-mobile-hint {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-3);
+  font-size: 13px;
+  margin-top: 18px;
+  font-weight: 500;
+}
+
+/* ẨN NÚT CHUYỂN TRÊN ĐIỆN THOẠI (Mobile Responsive) */
+@media (max-width: 768px) {
+  /* 1. Ẩn hoàn toàn nút chuyển mũi tên 2 bên trên điện thoại */
+  .tinder-desktop-nav-btn {
+    display: none !important;
+  }
+
+  /* 2. Ẩn nút chuyển bài qua lại (pass / next) ở thanh công cụ dưới, chỉ để vuốt */
+  .tinder-desktop-bar .pass-btn,
+  .tinder-desktop-bar .next-btn {
+    display: none !important;
+  }
+
+  /* 3. Hiện dòng hướng dẫn vuốt trên điện thoại */
+  .tinder-mobile-hint {
+    display: flex;
+  }
+
+  .tinder-container {
+    max-width: 92vw;
+  }
+
+  .tinder-stack-wrap {
+    aspect-ratio: 9 / 15;
+    max-height: 72vh;
+  }
+}
+
+/* ==========================================================================
+   Bảng Bình luận (Slide-up Comment Sheet)
+   ========================================================================== */
+.tinder-comment-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  z-index: 2000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  animation: fadeIn 0.2s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.tinder-comment-sheet {
+  background: #fff;
+  width: 100%;
+  max-width: 520px;
+  max-height: 80vh;
+  border-radius: 24px 24px 0 0;
+  box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.25);
+  display: flex;
+  flex-direction: column;
+  animation: slideUp 0.3s cubic-bezier(0.18, 0.89, 0.32, 1.15);
+  overflow: hidden;
+}
+
+@keyframes slideUp {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+.tinder-comment-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tinder-comment-hd h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tinder-comment-body {
+  padding: 16px 20px;
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 180px;
+  max-height: 50vh;
+}
+
+.tinder-comment-empty {
+  text-align: center;
+  color: var(--ink-3);
+  margin: auto;
+  font-size: 14px;
+}
+
+.tinder-comment-item {
+  display: flex;
+  gap: 10px;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+
+.tinder-comment-author {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.tinder-comment-text {
+  color: var(--ink-2);
+  word-break: break-word;
+}
+
+.tinder-comment-time {
+  font-size: 11px;
+  color: var(--ink-3);
+  margin-top: 2px;
+}
+
+.tinder-comment-ft {
+  padding: 14px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--soft);
+}
+
+.tinder-comment-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tinder-comment-input {
+  flex: 1;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 10px 16px;
+  font-size: 14px;
+  color: var(--ink);
+  outline: none;
+}
+
+.tinder-comment-input:focus {
+  border-color: var(--red);
+  box-shadow: 0 0 0 2px rgba(184, 30, 32, 0.12);
+}
+
+.tinder-comment-send {
+  background: var(--red);
+  color: #fff;
+  border: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+
+.tinder-comment-send:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.tinder-comment-send:not(:disabled):hover {
+  background: var(--red-2);
+  transform: scale(1.08);
+}

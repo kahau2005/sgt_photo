@@ -533,6 +533,16 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
       (rawCldUrl
         ? cldTransform(rawCldUrl, "c_limit,w_800,h_800,f_auto,q_auto")
         : imgUrl("media", m.id, "image_800", m.write_date));
+    const uploaderId = m.uploaded_by
+      ? Array.isArray(m.uploaded_by)
+        ? m.uploaded_by[0]
+        : m.uploaded_by
+      : null;
+    const uploaderName = m.uploaded_by
+      ? Array.isArray(m.uploaded_by)
+        ? m.uploaded_by[1]
+        : ""
+      : "";
     return {
       id: String(m.id),
       type: vid ? "video" : "photo",
@@ -540,7 +550,9 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
       thumb,
       w: d ? d[0] : null,
       h: d ? d[1] : null,
-      name: m.person || (m.uploaded_by ? m.uploaded_by[1] : "") || "",
+      name: m.person || uploaderName || "",
+      uploaderId,
+      uploaderName,
       dept: m.department || "",
       caption: m.caption || "",
       created: vnTime(m.taken_at),

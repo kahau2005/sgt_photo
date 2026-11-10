@@ -153,7 +153,7 @@ function NavCard({ x, label, alignEnd }) {
 
 export default function EventPage() {
   const [toast, say] = useToast();
-  const { admin } = useAuth();
+  const { user, admin } = useAuth();
   const [settings, setSettings] = useState(null);
   const [d, setD] = useState(null); /* { event, photos, prev, next } */
   const [error, setError] = useState(null); /* { status, message } */
@@ -269,6 +269,24 @@ export default function EventPage() {
       (er) => say(er.message),
     );
   };
+
+  const canDeletePhoto = useCallback(
+    (p) => {
+      if (!p) return false;
+      if (admin) return true;
+      if (!user) return false;
+      const uploaderId = p.uploaderId;
+      if (uploaderId && user.uid && uploaderId === user.uid) return true;
+      if (
+        p.name &&
+        user.name &&
+        p.name.trim().toLowerCase() === user.name.trim().toLowerCase()
+      )
+        return true;
+      return false;
+    },
+    [admin, user],
+  );
   const onDeleteEvent = () => {
     if (!window.confirm(`Xoá vĩnh viễn sự kiện “${ev.name}” cùng ${photos.length} ảnh?`)) return;
     jdel("/api/su-kien/" + ev.id, authHeaders()).then(
@@ -665,7 +683,8 @@ export default function EventPage() {
         list={shown}
         eventId={id}
         onShare={() => shareLink(location.href, say)}
-        onDelete={admin ? onDelete : null}
+        onDelete={onDelete}
+        canDelete={canDeletePhoto}
       />
       <Toast st={toast} />
     </>

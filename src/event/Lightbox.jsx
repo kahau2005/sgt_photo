@@ -265,8 +265,11 @@ const ZoomImage = forwardRef(function ZoomImage({ it, onZoom, onNav, onClose }, 
   );
 });
 
-/** list: các mục đang hiện trên lưới; eventId: để đặt tên file tải về; onShare(); onDelete(item) (chỉ khi quản trị) */
-const Lightbox = forwardRef(function Lightbox({ list, eventId, onShare, onDelete }, ref) {
+/** list: các mục đang hiện trên lưới; eventId: để đặt tên file tải về; onShare(); onDelete(item); canDelete(item) (admin hoặc người đăng) */
+const Lightbox = forwardRef(function Lightbox(
+  { list, eventId, onShare, onDelete, canDelete },
+  ref,
+) {
   const lbRef = useRef(null),
     xRef = useRef(null),
     zoomRef = useRef(null),
@@ -407,7 +410,7 @@ const Lightbox = forwardRef(function Lightbox({ list, eventId, onShare, onDelete
           >
             <Icon name="link" size={19} />
           </button>
-          {onDelete && it ? (
+          {onDelete && it && (canDelete ? canDelete(it) : true) ? (
             <button
               className="lb-b danger"
               type="button"
