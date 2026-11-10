@@ -3,17 +3,22 @@
  * Định vị và vẽ sticker bám theo các điểm mốc giải phẫu khuôn mặt theo thời gian thực (60 FPS).
  */
 
-import { mapper, lerp, off } from './makeup.js';
+import { mapper, lerp, off } from "./makeup.js";
 
 // Bảng các điểm neo định vị giải phẫu chuẩn MediaPipe 468
 export const FACE_ANCHORS = {
-  head: { id: 'head', name: 'Trên đầu (vương miện, tai mèo)', index: 10, yOffset: -0.55 },
-  forehead: { id: 'forehead', name: 'Giữa trán (ấn đường, hoa văn)', index: 151, yOffset: 0 },
-  nose: { id: 'nose', name: 'Chóp mũi (icon mũi heo, chấm sao)', index: 4, yOffset: 0 },
-  cheeks: { id: 'cheeks', name: 'Hai gò má (má hồng, logo SGT, tim)', index: [205, 425], bilateral: true },
-  leftEye: { id: 'leftEye', name: 'Dưới mắt trái (lệ rơi, sao)', index: 374, yOffset: 0.1 },
-  rightEye: { id: 'rightEye', name: 'Dưới mắt phải (lệ rơi, sao)', index: 145, yOffset: 0.1 },
-  chin: { id: 'chin', name: 'Cằm (râu mèo, nốt ruồi duyên)', index: 152, yOffset: 0 },
+  head: { id: "head", name: "Trên đầu (vương miện, tai mèo)", index: 10, yOffset: -0.55 },
+  forehead: { id: "forehead", name: "Giữa trán (ấn đường, hoa văn)", index: 151, yOffset: 0 },
+  nose: { id: "nose", name: "Chóp mũi (icon mũi heo, chấm sao)", index: 4, yOffset: 0 },
+  cheeks: {
+    id: "cheeks",
+    name: "Hai gò má (má hồng, logo SGT, tim)",
+    index: [205, 425],
+    bilateral: true,
+  },
+  leftEye: { id: "leftEye", name: "Dưới mắt trái (lệ rơi, sao)", index: 374, yOffset: 0.1 },
+  rightEye: { id: "rightEye", name: "Dưới mắt phải (lệ rơi, sao)", index: 145, yOffset: 0.1 },
+  chin: { id: "chin", name: "Cằm (râu mèo, nốt ruồi duyên)", index: 152, yOffset: 0 },
 };
 
 // Cache các đối tượng Image và Sprite để vẽ tức thì trên canvas 60 FPS (0 shadowBlur mỗi frame)
@@ -26,10 +31,12 @@ export function getCachedImage(src) {
   let entry = imgCache.get(src);
   if (!entry) {
     const im = new Image();
-    im.crossOrigin = 'anonymous';
+    im.crossOrigin = "anonymous";
     im.src = src;
     entry = { im, ready: false };
-    im.onload = () => { entry.ready = true; };
+    im.onload = () => {
+      entry.ready = true;
+    };
     imgCache.set(src, entry);
   }
   return entry.ready ? entry.im : null;
@@ -38,14 +45,14 @@ export function getCachedImage(src) {
 function getEmojiSprite(emoji) {
   let cv = emojiCache.get(emoji);
   if (cv) return cv;
-  cv = document.createElement('canvas');
+  cv = document.createElement("canvas");
   cv.width = 128;
   cv.height = 128;
-  const ctx = cv.getContext('2d');
+  const ctx = cv.getContext("2d");
   ctx.font = '96px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.shadowColor = 'rgba(0,0,0,0.28)';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.shadowColor = "rgba(0,0,0,0.28)";
   ctx.shadowBlur = 6;
   ctx.fillText(emoji, 64, 68);
   emojiCache.set(emoji, cv);
@@ -54,24 +61,24 @@ function getEmojiSprite(emoji) {
 
 function getBadgeSprite() {
   if (badgeSprite) return badgeSprite;
-  const cv = document.createElement('canvas');
+  const cv = document.createElement("canvas");
   cv.width = 128;
   cv.height = 128;
-  const ctx = cv.getContext('2d');
+  const ctx = cv.getContext("2d");
   ctx.translate(64, 64);
   const r = 54;
   ctx.beginPath();
   ctx.arc(0, 0, r, 0, Math.PI * 2);
-  ctx.fillStyle = '#b81e20';
+  ctx.fillStyle = "#b81e20";
   ctx.fill();
   ctx.lineWidth = 6;
-  ctx.strokeStyle = '#fff';
+  ctx.strokeStyle = "#fff";
   ctx.stroke();
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = "#ffffff";
   ctx.font = '900 35px "Be Vietnam Pro", system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('SGT', 0, 2);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("SGT", 0, 2);
   badgeSprite = cv;
   return cv;
 }
@@ -90,7 +97,7 @@ function drawSingleSticker(c, stk, x, y, baseSize, faceAngle, mirror) {
   const scale = stk.scale || 1;
   const size = baseSize * scale;
   const rotRad = ((stk.rotation || 0) * Math.PI) / 180 + faceAngle;
-  const opacity = typeof stk.opacity === 'number' ? stk.opacity : 1;
+  const opacity = typeof stk.opacity === "number" ? stk.opacity : 1;
 
   c.save();
   c.translate(x, y);
@@ -102,11 +109,11 @@ function drawSingleSticker(c, stk, x, y, baseSize, faceAngle, mirror) {
   c.globalAlpha = Math.max(0, Math.min(1, opacity));
   if (stk.blend) c.globalCompositeOperation = stk.blend;
 
-  if (stk.type === 'badge_sgt') {
+  if (stk.type === "badge_sgt") {
     const sp = getBadgeSprite();
     const d = size * 1.15;
     c.drawImage(sp, -d * 0.5, -d * 0.5, d, d);
-  } else if (stk.type === 'emoji' && stk.emoji) {
+  } else if (stk.type === "emoji" && stk.emoji) {
     const sp = getEmojiSprite(stk.emoji);
     const d = size * 1.25;
     c.drawImage(sp, -d * 0.5, -d * 0.5, d, d);
@@ -126,7 +133,7 @@ function drawSingleSticker(c, stk, x, y, baseSize, faceAngle, mirror) {
 export function getStickerCoords(stk, P, rRect, warp = { eyes: 0, slim: 0 }) {
   if (!P || P.length < 468) return null;
   const m = mapper(P, rRect, warp.eyes || 0, warp.slim || 0);
-  const pt = i => m(i);
+  const pt = (i) => m(i);
 
   const fw = Math.hypot(pt(454).x - pt(234).x, pt(454).y - pt(234).y);
   if (fw < 10) return null;
@@ -134,16 +141,18 @@ export function getStickerCoords(stk, P, rRect, warp = { eyes: 0, slim: 0 }) {
   const ang = Math.atan2(pt(263).y - pt(33).y, pt(263).x - pt(33).x);
   const baseUnit = fw * 0.32;
   const size = baseUnit * (stk.scale || 1);
-  const anchorKey = stk.anchor || 'cheeks';
+  const anchorKey = stk.anchor || "cheeks";
 
-  if (anchorKey === 'cheeks') {
-    const rPt = pt(205), lPt = pt(425);
-    const earR = pt(234), earL = pt(454);
+  if (anchorKey === "cheeks") {
+    const rPt = pt(205),
+      lPt = pt(425);
+    const earR = pt(234),
+      earL = pt(454);
 
-    const rx = (rPt.x * 0.72 + earR.x * 0.28) + (stk.offsetX || 0) * fw * 0.01;
-    const ry = (rPt.y * 0.85 + earR.y * 0.15) + (stk.offsetY || 0) * fw * 0.01;
-    const lx = (lPt.x * 0.72 + earL.x * 0.28) - (stk.offsetX || 0) * fw * 0.01;
-    const ly = (lPt.y * 0.85 + earL.y * 0.15) + (stk.offsetY || 0) * fw * 0.01;
+    const rx = rPt.x * 0.72 + earR.x * 0.28 + (stk.offsetX || 0) * fw * 0.01;
+    const ry = rPt.y * 0.85 + earR.y * 0.15 + (stk.offsetY || 0) * fw * 0.01;
+    const lx = lPt.x * 0.72 + earL.x * 0.28 - (stk.offsetX || 0) * fw * 0.01;
+    const ly = lPt.y * 0.85 + earL.y * 0.15 + (stk.offsetY || 0) * fw * 0.01;
 
     return {
       isBilateral: true,
@@ -151,21 +160,30 @@ export function getStickerCoords(stk, P, rRect, warp = { eyes: 0, slim: 0 }) {
       ang,
       fw,
       points: [
-        { x: rx, y: ry, side: 'r' },
-        { x: lx, y: ly, side: 'l' },
+        { x: rx, y: ry, side: "r" },
+        { x: lx, y: ly, side: "l" },
       ],
     };
   }
 
   let anchorIdx = 10;
   let yOffsetRate = 0;
-  if (anchorKey === 'head') { anchorIdx = 10; yOffsetRate = -0.55; }
-  else if (anchorKey === 'forehead') { anchorIdx = 151; }
-  else if (anchorKey === 'nose') { anchorIdx = 4; }
-  else if (anchorKey === 'chin') { anchorIdx = 152; }
-  else if (anchorKey === 'leftEye') { anchorIdx = 374; }
-  else if (anchorKey === 'rightEye') { anchorIdx = 145; }
-  else if (typeof stk.landmarkIndex === 'number') { anchorIdx = stk.landmarkIndex; }
+  if (anchorKey === "head") {
+    anchorIdx = 10;
+    yOffsetRate = -0.55;
+  } else if (anchorKey === "forehead") {
+    anchorIdx = 151;
+  } else if (anchorKey === "nose") {
+    anchorIdx = 4;
+  } else if (anchorKey === "chin") {
+    anchorIdx = 152;
+  } else if (anchorKey === "leftEye") {
+    anchorIdx = 374;
+  } else if (anchorKey === "rightEye") {
+    anchorIdx = 145;
+  } else if (typeof stk.landmarkIndex === "number") {
+    anchorIdx = stk.landmarkIndex;
+  }
 
   const anchorPt = pt(anchorIdx);
   const posX = anchorPt.x + (stk.offsetX || 0) * fw * 0.01;
@@ -176,7 +194,7 @@ export function getStickerCoords(stk, P, rRect, warp = { eyes: 0, slim: 0 }) {
     size,
     ang,
     fw,
-    points: [{ x: posX, y: posY, side: 'c' }],
+    points: [{ x: posX, y: posY, side: "c" }],
   };
 }
 
@@ -186,17 +204,17 @@ export function getStickerCoords(stk, P, rRect, warp = { eyes: 0, slim: 0 }) {
 export function findNearestAnchor(mx, my, P, rRect) {
   if (!P || P.length < 468) return null;
   const m = mapper(P, rRect, 0, 0);
-  const pt = i => m(i);
+  const pt = (i) => m(i);
 
   const targets = [
-    { key: 'cheeks', pt: pt(205), name: 'Gò má phải' },
-    { key: 'cheeks', pt: pt(425), name: 'Gò má trái' },
-    { key: 'forehead', pt: pt(151), name: 'Trán' },
-    { key: 'nose', pt: pt(4), name: 'Mũi' },
-    { key: 'chin', pt: pt(152), name: 'Cằm' },
-    { key: 'head', pt: pt(10), name: 'Trên đầu' },
-    { key: 'leftEye', pt: pt(374), name: 'Dưới mắt trái' },
-    { key: 'rightEye', pt: pt(145), name: 'Dưới mắt phải' },
+    { key: "cheeks", pt: pt(205), name: "Gò má phải" },
+    { key: "cheeks", pt: pt(425), name: "Gò má trái" },
+    { key: "forehead", pt: pt(151), name: "Trán" },
+    { key: "nose", pt: pt(4), name: "Mũi" },
+    { key: "chin", pt: pt(152), name: "Cằm" },
+    { key: "head", pt: pt(10), name: "Trên đầu" },
+    { key: "leftEye", pt: pt(374), name: "Dưới mắt trái" },
+    { key: "rightEye", pt: pt(145), name: "Dưới mắt phải" },
   ];
 
   let nearest = null;
@@ -234,26 +252,26 @@ export function hitTestStickers(mx, my, stickers, P, rRect) {
       const delX = p.x + r * 0.85;
       const delY = p.y - r * 0.85;
       if (Math.hypot(mx - delX, my - delY) < 18) {
-        return { index: i, handle: 'delete', point: p };
+        return { index: i, handle: "delete", point: p };
       }
 
       // 2. Kiểm tra tay cầm Xoay (đỉnh trên)
       const rotX = p.x;
       const rotY = p.y - r - 22;
       if (Math.hypot(mx - rotX, my - rotY) < 18) {
-        return { index: i, handle: 'rotate', point: p };
+        return { index: i, handle: "rotate", point: p };
       }
 
       // 3. Kiểm tra tay cầm Co giãn kích thước (góc dưới phải)
       const scaleX = p.x + r;
       const scaleY = p.y + r;
       if (Math.hypot(mx - scaleX, my - scaleY) < 18) {
-        return { index: i, handle: 'scale', point: p };
+        return { index: i, handle: "scale", point: p };
       }
 
       // 4. Kiểm tra thân sticker (Di chuyển)
       if (Math.hypot(mx - p.x, my - p.y) < r * 1.1) {
-        return { index: i, handle: 'body', point: p };
+        return { index: i, handle: "body", point: p };
       }
     }
   }
@@ -281,7 +299,7 @@ export function drawStickerOverlay(c, stk, P, rRect) {
     c.beginPath();
     c.roundRect(-half - 4, -half - 4, coords.size + 8, coords.size + 8, 8);
     c.lineWidth = 1.5;
-    c.strokeStyle = '#00d2d3';
+    c.strokeStyle = "#00d2d3";
     c.setLineDash([4, 4]);
     c.stroke();
     c.setLineDash([]);
@@ -290,33 +308,33 @@ export function drawStickerOverlay(c, stk, P, rRect) {
     c.beginPath();
     c.moveTo(0, -half - 4);
     c.lineTo(0, -half - 22);
-    c.strokeStyle = '#00d2d3';
+    c.strokeStyle = "#00d2d3";
     c.lineWidth = 1.5;
     c.stroke();
 
     c.beginPath();
     c.arc(0, -half - 22, 6, 0, Math.PI * 2);
-    c.fillStyle = '#ffffff';
+    c.fillStyle = "#ffffff";
     c.fill();
     c.lineWidth = 2;
-    c.strokeStyle = '#00d2d3';
+    c.strokeStyle = "#00d2d3";
     c.stroke();
 
     // 3. Tay cầm co giãn ở góc dưới phải
     c.beginPath();
     c.arc(half + 4, half + 4, 6, 0, Math.PI * 2);
-    c.fillStyle = '#ffffff';
+    c.fillStyle = "#ffffff";
     c.fill();
     c.lineWidth = 2;
-    c.strokeStyle = '#00d2d3';
+    c.strokeStyle = "#00d2d3";
     c.stroke();
 
     // 4. Nút Xóa ở góc trên phải
     c.beginPath();
     c.arc(half + 4, -half - 4, 8, 0, Math.PI * 2);
-    c.fillStyle = '#ff3b5c';
+    c.fillStyle = "#ff3b5c";
     c.fill();
-    c.strokeStyle = '#ffffff';
+    c.strokeStyle = "#ffffff";
     c.lineWidth = 1.5;
     c.stroke();
 
@@ -325,7 +343,7 @@ export function drawStickerOverlay(c, stk, P, rRect) {
     c.lineTo(half + 7, -half - 1);
     c.moveTo(half + 7, -half - 7);
     c.lineTo(half + 1, -half - 1);
-    c.strokeStyle = '#ffffff';
+    c.strokeStyle = "#ffffff";
     c.lineWidth = 1.5;
     c.stroke();
 
@@ -342,18 +360,27 @@ export function drawStickerOverlay(c, stk, P, rRect) {
  * @param {Object} warp - Tham số Mắt to / Thon mặt { eyes, slim }
  * @param {boolean} mirror - Có đang lật gương camera trước không
  */
-export function drawCustomStickers(c, faces, area, stickers, warp = { eyes: 0, slim: 0 }, mirror = false) {
+export function drawCustomStickers(
+  c,
+  faces,
+  area,
+  stickers,
+  warp = { eyes: 0, slim: 0 },
+  mirror = false,
+) {
   if (!c || !faces || !faces.length || !stickers || !stickers.length) return;
 
-  const isRect = area && typeof area.w === 'number';
-  const rRect = isRect ? area : { x: 0, y: 0, w: c.canvas ? c.canvas.width : 720, h: c.canvas ? c.canvas.height : 1280 };
+  const isRect = area && typeof area.w === "number";
+  const rRect = isRect
+    ? area
+    : { x: 0, y: 0, w: c.canvas ? c.canvas.width : 720, h: c.canvas ? c.canvas.height : 1280 };
 
   for (const f of faces) {
     const P = f.p || f.cur;
     if (!P || P.length < 468) continue;
 
     const m = mapper(P, rRect, warp.eyes || 0, warp.slim || 0);
-    const pt = i => m(i);
+    const pt = (i) => m(i);
 
     // Chiều rộng khuôn mặt giữa 2 bên tai
     const fw = Math.hypot(pt(454).x - pt(234).x, pt(454).y - pt(234).y);
@@ -365,19 +392,19 @@ export function drawCustomStickers(c, faces, area, stickers, warp = { eyes: 0, s
     const baseUnit = fw * 0.32;
 
     for (const stk of stickers) {
-      const anchorKey = stk.anchor || 'cheeks';
+      const anchorKey = stk.anchor || "cheeks";
 
-      if (anchorKey === 'cheeks') {
+      if (anchorKey === "cheeks") {
         // Vẽ 2 bên gò má đối xứng
         const rPt = pt(205); // má phải
         const lPt = pt(425); // má trái
         const earR = pt(234);
         const earL = pt(454);
 
-        const rx = (rPt.x * 0.72 + earR.x * 0.28) + (stk.offsetX || 0) * fw * 0.01;
-        const ry = (rPt.y * 0.85 + earR.y * 0.15) + (stk.offsetY || 0) * fw * 0.01;
-        const lx = (lPt.x * 0.72 + earL.x * 0.28) - (stk.offsetX || 0) * fw * 0.01;
-        const ly = (lPt.y * 0.85 + earL.y * 0.15) + (stk.offsetY || 0) * fw * 0.01;
+        const rx = rPt.x * 0.72 + earR.x * 0.28 + (stk.offsetX || 0) * fw * 0.01;
+        const ry = rPt.y * 0.85 + earR.y * 0.15 + (stk.offsetY || 0) * fw * 0.01;
+        const lx = lPt.x * 0.72 + earL.x * 0.28 - (stk.offsetX || 0) * fw * 0.01;
+        const ly = lPt.y * 0.85 + earL.y * 0.15 + (stk.offsetY || 0) * fw * 0.01;
 
         drawSingleSticker(c, stk, rx, ry, baseUnit, ang, mirror);
         drawSingleSticker(c, stk, lx, ly, baseUnit, ang, mirror);
@@ -385,20 +412,20 @@ export function drawCustomStickers(c, faces, area, stickers, warp = { eyes: 0, s
         let anchorIdx = 10;
         let yOffsetRate = 0;
 
-        if (anchorKey === 'head') {
+        if (anchorKey === "head") {
           anchorIdx = 10;
           yOffsetRate = -0.55;
-        } else if (anchorKey === 'forehead') {
+        } else if (anchorKey === "forehead") {
           anchorIdx = 151;
-        } else if (anchorKey === 'nose') {
+        } else if (anchorKey === "nose") {
           anchorIdx = 4;
-        } else if (anchorKey === 'chin') {
+        } else if (anchorKey === "chin") {
           anchorIdx = 152;
-        } else if (anchorKey === 'leftEye') {
+        } else if (anchorKey === "leftEye") {
           anchorIdx = 374;
-        } else if (anchorKey === 'rightEye') {
+        } else if (anchorKey === "rightEye") {
           anchorIdx = 145;
-        } else if (typeof stk.landmarkIndex === 'number') {
+        } else if (typeof stk.landmarkIndex === "number") {
           anchorIdx = stk.landmarkIndex;
         }
 
@@ -418,25 +445,27 @@ export function drawCustomStickers(c, faces, area, stickers, warp = { eyes: 0, s
 export function drawAnchorWireframe(c, faces, area, activeAnchor = null, mirror = false) {
   if (!c || !faces || !faces.length) return;
 
-  const isRect = area && typeof area.w === 'number';
-  const rRect = isRect ? area : { x: 0, y: 0, w: c.canvas ? c.canvas.width : 720, h: c.canvas ? c.canvas.height : 1280 };
+  const isRect = area && typeof area.w === "number";
+  const rRect = isRect
+    ? area
+    : { x: 0, y: 0, w: c.canvas ? c.canvas.width : 720, h: c.canvas ? c.canvas.height : 1280 };
 
   for (const f of faces) {
     const P = f.p || f.cur;
     if (!P || P.length < 468) continue;
 
     const m = mapper(P, rRect, 0, 0);
-    const pt = i => m(i);
+    const pt = (i) => m(i);
 
     const keyPoints = [
-      { id: 'head', idx: 10, label: 'Đầu' },
-      { id: 'forehead', idx: 151, label: 'Trán' },
-      { id: 'nose', idx: 4, label: 'Mũi' },
-      { id: 'cheeks', idx: 205, label: 'Má R' },
-      { id: 'cheeks', idx: 425, label: 'Má L' },
-      { id: 'chin', idx: 152, label: 'Cằm' },
-      { id: 'leftEye', idx: 374, label: 'Mắt T' },
-      { id: 'rightEye', idx: 145, label: 'Mắt P' },
+      { id: "head", idx: 10, label: "Đầu" },
+      { id: "forehead", idx: 151, label: "Trán" },
+      { id: "nose", idx: 4, label: "Mũi" },
+      { id: "cheeks", idx: 205, label: "Má R" },
+      { id: "cheeks", idx: 425, label: "Má L" },
+      { id: "chin", idx: 152, label: "Cằm" },
+      { id: "leftEye", idx: 374, label: "Mắt T" },
+      { id: "rightEye", idx: 145, label: "Mắt P" },
     ];
 
     for (const kp of keyPoints) {
@@ -446,23 +475,23 @@ export function drawAnchorWireframe(c, faces, area, activeAnchor = null, mirror 
       c.save();
       c.beginPath();
       c.arc(p.x, p.y, isActive ? 9 : 5, 0, Math.PI * 2);
-      c.fillStyle = isActive ? '#00e676' : 'rgba(255, 255, 255, 0.75)';
+      c.fillStyle = isActive ? "#00e676" : "rgba(255, 255, 255, 0.75)";
       c.fill();
       c.lineWidth = 2;
-      c.strokeStyle = isActive ? '#ffffff' : 'rgba(0, 0, 0, 0.6)';
+      c.strokeStyle = isActive ? "#ffffff" : "rgba(0, 0, 0, 0.6)";
       c.stroke();
 
       if (isActive) {
         c.beginPath();
         c.arc(p.x, p.y, 16, 0, Math.PI * 2);
-        c.strokeStyle = 'rgba(0, 230, 118, 0.6)';
+        c.strokeStyle = "rgba(0, 230, 118, 0.6)";
         c.lineWidth = 2;
         c.stroke();
       }
 
       c.font = '700 10px "Be Vietnam Pro", sans-serif';
-      c.fillStyle = '#ffffff';
-      c.textAlign = 'center';
+      c.fillStyle = "#ffffff";
+      c.textAlign = "center";
 
       // Khử lật chữ khi canvas đang ở chế độ đảo gương camera
       if (mirror) {
@@ -478,4 +507,3 @@ export function drawAnchorWireframe(c, faces, area, activeAnchor = null, mirror 
     }
   }
 }
-

@@ -18,20 +18,34 @@ export function buildLipMesh(P) {
   function addQuad(p0, p1, p2, p3, g0, g1, g2, g3) {
     // 2 tam giác cho 1 ô tứ giác
     vertices.push(
-      p0[0], p0[1], g0,
-      p1[0], p1[1], g1,
-      p2[0], p2[1], g2,
+      p0[0],
+      p0[1],
+      g0,
+      p1[0],
+      p1[1],
+      g1,
+      p2[0],
+      p2[1],
+      g2,
 
-      p2[0], p2[1], g2,
-      p1[0], p1[1], g1,
-      p3[0], p3[1], g3
+      p2[0],
+      p2[1],
+      g2,
+      p1[0],
+      p1[1],
+      g1,
+      p3[0],
+      p3[1],
+      g3,
     );
   }
 
   // 1. Môi trên
   for (let i = 0; i < LIP_OUTER_TOP.length - 1; i++) {
-    const o0 = P[LIP_OUTER_TOP[i]], o1 = P[LIP_OUTER_TOP[i + 1]];
-    const in0 = P[LIP_INNER_TOP[i]], in1 = P[LIP_INNER_TOP[i + 1]];
+    const o0 = P[LIP_OUTER_TOP[i]],
+      o1 = P[LIP_OUTER_TOP[i + 1]];
+    const in0 = P[LIP_INNER_TOP[i]],
+      in1 = P[LIP_INNER_TOP[i + 1]];
     // Hệ số độ dày từ khoé miệng ra giữa: giữa môi dày và đậm nhất, 2 khoé miệng mỏng dịu dần
     const w0 = Math.sin((i / 10) * Math.PI);
     const w1 = Math.sin(((i + 1) / 10) * Math.PI);
@@ -40,8 +54,10 @@ export function buildLipMesh(P) {
 
   // 2. Môi dưới
   for (let i = 0; i < LIP_OUTER_BOT.length - 1; i++) {
-    const o0 = P[LIP_OUTER_BOT[i]], o1 = P[LIP_OUTER_BOT[i + 1]];
-    const in0 = P[LIP_INNER_BOT[i]], in1 = P[LIP_INNER_BOT[i + 1]];
+    const o0 = P[LIP_OUTER_BOT[i]],
+      o1 = P[LIP_OUTER_BOT[i + 1]];
+    const in0 = P[LIP_INNER_BOT[i]],
+      in1 = P[LIP_INNER_BOT[i + 1]];
     const w0 = Math.sin((i / 10) * Math.PI);
     const w1 = Math.sin(((i + 1) / 10) * Math.PI);
     addQuad(o0, in0, o1, in1, 0.0, 0.35 + 0.65 * w0, 0.0, 0.35 + 0.65 * w1);
@@ -52,7 +68,10 @@ export function buildLipMesh(P) {
 
 // Chỉ số MediaPipe cho mắt, lông mày, viền mặt
 export const FACE_LM = {
-  OVAL: [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109],
+  OVAL: [
+    10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152,
+    148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109,
+  ],
   EYE_L: [263, 249, 390, 373, 374, 380, 381, 382, 362, 398, 384, 385, 386, 387, 388, 466],
   EYE_R: [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246],
   BROW_L: [276, 283, 282, 295, 285, 336, 296, 334, 293, 300],
@@ -63,4 +82,3 @@ export const FACE_LM = {
   CHIN: 152,
   FOREHEAD: 10,
 };
-

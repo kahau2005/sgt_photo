@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
-import Icon from '../ui/Icon.jsx';
-import { faceLoad, faceState, faceDetect } from '../booth/face.js';
+import React, { useEffect, useRef, useState, useCallback } from "react";
+import Icon from "../ui/Icon.jsx";
+import { faceLoad, faceState, faceDetect } from "../booth/face.js";
 import {
   drawCustomStickers,
   drawAnchorWireframe,
@@ -8,44 +8,144 @@ import {
   hitTestStickers,
   findNearestAnchor,
   FACE_ANCHORS,
-} from '../booth/stickerEngine.js';
-import { renderBeauty } from '../booth/beauty/beautyCore.js';
-import { filterMatrix } from '../booth/filters.js';
+} from "../booth/stickerEngine.js";
+import { renderBeauty } from "../booth/beauty/beautyCore.js";
+import { filterMatrix } from "../booth/filters.js";
 import {
   getCustomFilters,
   saveCustomFilter,
   deleteCustomFilter,
   exportFiltersJson,
   importFiltersJson,
-} from './filterStorage.js';
+} from "./filterStorage.js";
 
 // Danh mục Sticker chia theo nhóm trực quan
 const STICKER_CATEGORIES = {
   sgt: {
-    name: 'Saigon Trade',
+    name: "Saigon Trade",
     items: [
-      { type: 'badge_sgt', name: 'Huy hiệu SGT', label: 'SGT', anchor: 'cheeks', scale: 1, rotation: 0, opacity: 1 },
-      { type: 'emoji', emoji: '⭐', name: 'Ngôi sao SGT', anchor: 'cheeks', scale: 0.85, rotation: 15, opacity: 0.95 },
+      {
+        type: "badge_sgt",
+        name: "Huy hiệu SGT",
+        label: "SGT",
+        anchor: "cheeks",
+        scale: 1,
+        rotation: 0,
+        opacity: 1,
+      },
+      {
+        type: "emoji",
+        emoji: "⭐",
+        name: "Ngôi sao SGT",
+        anchor: "cheeks",
+        scale: 0.85,
+        rotation: 15,
+        opacity: 0.95,
+      },
     ],
   },
   accessories: {
-    name: 'Phụ kiện',
+    name: "Phụ kiện",
     items: [
-      { type: 'emoji', emoji: '👑', name: 'Vương miện', anchor: 'head', scale: 1.4, rotation: 0, opacity: 1, offsetY: -12 },
-      { type: 'emoji', emoji: '🎀', name: 'Nơ hồng', anchor: 'head', scale: 1.25, rotation: -10, opacity: 1 },
-      { type: 'emoji', emoji: '🕶️', name: 'Kính râm', anchor: 'nose', scale: 1.65, rotation: 0, opacity: 1, offsetY: -14 },
-      { type: 'emoji', emoji: '🎩', name: 'Mũ ảo thuật', anchor: 'head', scale: 1.35, rotation: 5, opacity: 1, offsetY: -15 },
+      {
+        type: "emoji",
+        emoji: "👑",
+        name: "Vương miện",
+        anchor: "head",
+        scale: 1.4,
+        rotation: 0,
+        opacity: 1,
+        offsetY: -12,
+      },
+      {
+        type: "emoji",
+        emoji: "🎀",
+        name: "Nơ hồng",
+        anchor: "head",
+        scale: 1.25,
+        rotation: -10,
+        opacity: 1,
+      },
+      {
+        type: "emoji",
+        emoji: "🕶️",
+        name: "Kính râm",
+        anchor: "nose",
+        scale: 1.65,
+        rotation: 0,
+        opacity: 1,
+        offsetY: -14,
+      },
+      {
+        type: "emoji",
+        emoji: "🎩",
+        name: "Mũ ảo thuật",
+        anchor: "head",
+        scale: 1.35,
+        rotation: 5,
+        opacity: 1,
+        offsetY: -15,
+      },
     ],
   },
   cute: {
-    name: 'Dễ thương',
+    name: "Dễ thương",
     items: [
-      { type: 'emoji', emoji: '🐱', name: 'Tai mèo', anchor: 'head', scale: 1.6, rotation: 0, opacity: 1, offsetY: -15 },
-      { type: 'emoji', emoji: '💖', name: 'Má tim hồng', anchor: 'cheeks', scale: 0.9, rotation: 12, opacity: 0.92 },
-      { type: 'emoji', emoji: '✨', name: 'Sao lấp lánh', anchor: 'forehead', scale: 0.95, rotation: 0, opacity: 0.9 },
-      { type: 'emoji', emoji: '🌸', name: 'Hoa anh đào', anchor: 'nose', scale: 0.65, rotation: 0, opacity: 0.9 },
-      { type: 'emoji', emoji: '🦋', name: 'Bướm xuân', anchor: 'cheeks', scale: 0.85, rotation: -15, opacity: 0.95 },
-      { type: 'emoji', emoji: '💎', name: 'Kim cương', anchor: 'forehead', scale: 0.85, rotation: 0, opacity: 0.95 },
+      {
+        type: "emoji",
+        emoji: "🐱",
+        name: "Tai mèo",
+        anchor: "head",
+        scale: 1.6,
+        rotation: 0,
+        opacity: 1,
+        offsetY: -15,
+      },
+      {
+        type: "emoji",
+        emoji: "💖",
+        name: "Má tim hồng",
+        anchor: "cheeks",
+        scale: 0.9,
+        rotation: 12,
+        opacity: 0.92,
+      },
+      {
+        type: "emoji",
+        emoji: "✨",
+        name: "Sao lấp lánh",
+        anchor: "forehead",
+        scale: 0.95,
+        rotation: 0,
+        opacity: 0.9,
+      },
+      {
+        type: "emoji",
+        emoji: "🌸",
+        name: "Hoa anh đào",
+        anchor: "nose",
+        scale: 0.65,
+        rotation: 0,
+        opacity: 0.9,
+      },
+      {
+        type: "emoji",
+        emoji: "🦋",
+        name: "Bướm xuân",
+        anchor: "cheeks",
+        scale: 0.85,
+        rotation: -15,
+        opacity: 0.95,
+      },
+      {
+        type: "emoji",
+        emoji: "💎",
+        name: "Kim cương",
+        anchor: "forehead",
+        scale: 0.85,
+        rotation: 0,
+        opacity: 0.95,
+      },
     ],
   },
 };
@@ -53,91 +153,237 @@ const STICKER_CATEGORIES = {
 // Mẫu Filter 1-Chạm thiết kế sẵn (Templates)
 const PRESET_TEMPLATES = [
   {
-    name: 'Saigon Trade Hero',
-    icon: 'SGT',
-    desc: 'Huy hiệu SGT má + Da sáng hồng + Bù sáng',
+    name: "Saigon Trade Hero",
+    icon: "SGT",
+    desc: "Huy hiệu SGT má + Da sáng hồng + Bù sáng",
     stickers: [
-      { id: 'stk_sgt_1', type: 'badge_sgt', name: 'Huy hiệu SGT', anchor: 'cheeks', scale: 1, rotation: 0, opacity: 1 },
+      {
+        id: "stk_sgt_1",
+        type: "badge_sgt",
+        name: "Huy hiệu SGT",
+        anchor: "cheeks",
+        scale: 1,
+        rotation: 0,
+        opacity: 1,
+      },
     ],
-    beauty: { smooth: 50, bright: 25, rosy: 30, glow: 20, slim: 12, eyes: 10, lip: 20, blush: 30, temp: 0 },
-    look: { lip: 'rose', blush: 'round' },
-    color: { ev: 0.15, flt: 'none', fltA: 0 },
+    beauty: {
+      smooth: 50,
+      bright: 25,
+      rosy: 30,
+      glow: 20,
+      slim: 12,
+      eyes: 10,
+      lip: 20,
+      blush: 30,
+      temp: 0,
+    },
+    look: { lip: "rose", blush: "round" },
+    color: { ev: 0.15, flt: "none", fltA: 0 },
   },
   {
-    name: 'K-Beauty Glass Skin',
-    icon: '🌸',
-    desc: 'Da sứ trong veo + Son đào ombre + Má hồng',
+    name: "K-Beauty Glass Skin",
+    icon: "🌸",
+    desc: "Da sứ trong veo + Son đào ombre + Má hồng",
     stickers: [
-      { id: 'stk_spk', type: 'emoji', emoji: '✨', name: 'Lấp lánh', anchor: 'forehead', scale: 0.9, rotation: 0, opacity: 0.85 },
-      { id: 'stk_hrt', type: 'emoji', emoji: '💖', name: 'Tim má', anchor: 'cheeks', scale: 0.8, rotation: 10, opacity: 0.88 },
+      {
+        id: "stk_spk",
+        type: "emoji",
+        emoji: "✨",
+        name: "Lấp lánh",
+        anchor: "forehead",
+        scale: 0.9,
+        rotation: 0,
+        opacity: 0.85,
+      },
+      {
+        id: "stk_hrt",
+        type: "emoji",
+        emoji: "💖",
+        name: "Tim má",
+        anchor: "cheeks",
+        scale: 0.8,
+        rotation: 10,
+        opacity: 0.88,
+      },
     ],
-    beauty: { smooth: 65, bright: 35, rosy: 35, glow: 30, slim: 18, eyes: 16, lip: 28, blush: 38, temp: 10 },
-    look: { lip: 'peach', blush: 'peach' },
-    color: { ev: 0.2, flt: 'trong', fltA: 35 },
+    beauty: {
+      smooth: 65,
+      bright: 35,
+      rosy: 35,
+      glow: 30,
+      slim: 18,
+      eyes: 16,
+      lip: 28,
+      blush: 38,
+      temp: 10,
+    },
+    look: { lip: "peach", blush: "peach" },
+    color: { ev: 0.2, flt: "trong", fltA: 35 },
   },
   {
-    name: 'Mèo Con Đáng Yêu',
-    icon: '🐱',
-    desc: 'Tai mèo xinh + Mũi hoa đào + Thon gọn cằm',
+    name: "Mèo Con Đáng Yêu",
+    icon: "🐱",
+    desc: "Tai mèo xinh + Mũi hoa đào + Thon gọn cằm",
     stickers: [
-      { id: 'stk_ears', type: 'emoji', emoji: '🐱', name: 'Tai mèo', anchor: 'head', scale: 1.6, rotation: 0, opacity: 1, offsetY: -14 },
-      { id: 'stk_flw', type: 'emoji', emoji: '🌸', name: 'Hoa mũi', anchor: 'nose', scale: 0.6, rotation: 0, opacity: 0.9 },
+      {
+        id: "stk_ears",
+        type: "emoji",
+        emoji: "🐱",
+        name: "Tai mèo",
+        anchor: "head",
+        scale: 1.6,
+        rotation: 0,
+        opacity: 1,
+        offsetY: -14,
+      },
+      {
+        id: "stk_flw",
+        type: "emoji",
+        emoji: "🌸",
+        name: "Hoa mũi",
+        anchor: "nose",
+        scale: 0.6,
+        rotation: 0,
+        opacity: 0.9,
+      },
     ],
-    beauty: { smooth: 60, bright: 30, rosy: 32, glow: 22, slim: 22, eyes: 18, lip: 25, blush: 35, temp: 5 },
-    look: { lip: 'rose', blush: 'round' },
-    color: { ev: 0.1, flt: 'none', fltA: 0 },
+    beauty: {
+      smooth: 60,
+      bright: 30,
+      rosy: 32,
+      glow: 22,
+      slim: 22,
+      eyes: 18,
+      lip: 25,
+      blush: 35,
+      temp: 5,
+    },
+    look: { lip: "rose", blush: "round" },
+    color: { ev: 0.1, flt: "none", fltA: 0 },
   },
   {
-    name: 'Party Queen',
-    icon: '👑',
-    desc: 'Vương miện vàng hoàng gia + Son đỏ velvet',
+    name: "Party Queen",
+    icon: "👑",
+    desc: "Vương miện vàng hoàng gia + Son đỏ velvet",
     stickers: [
-      { id: 'stk_crn', type: 'emoji', emoji: '👑', name: 'Vương miện', anchor: 'head', scale: 1.45, rotation: 0, opacity: 1, offsetY: -12 },
-      { id: 'stk_star', type: 'emoji', emoji: '⭐', name: 'Ngôi sao', anchor: 'cheeks', scale: 0.8, rotation: 15, opacity: 0.9 },
+      {
+        id: "stk_crn",
+        type: "emoji",
+        emoji: "👑",
+        name: "Vương miện",
+        anchor: "head",
+        scale: 1.45,
+        rotation: 0,
+        opacity: 1,
+        offsetY: -12,
+      },
+      {
+        id: "stk_star",
+        type: "emoji",
+        emoji: "⭐",
+        name: "Ngôi sao",
+        anchor: "cheeks",
+        scale: 0.8,
+        rotation: 15,
+        opacity: 0.9,
+      },
     ],
-    beauty: { smooth: 58, bright: 28, rosy: 35, glow: 25, slim: 15, eyes: 15, lip: 35, blush: 32, temp: 0 },
-    look: { lip: 'velvet', blush: 'peach' },
-    color: { ev: 0.15, flt: 'am', fltA: 25 },
+    beauty: {
+      smooth: 58,
+      bright: 28,
+      rosy: 35,
+      glow: 25,
+      slim: 15,
+      eyes: 15,
+      lip: 35,
+      blush: 32,
+      temp: 0,
+    },
+    look: { lip: "velvet", blush: "peach" },
+    color: { ev: 0.15, flt: "am", fltA: 25 },
   },
   {
-    name: 'Cool & Retro',
-    icon: '🕶️',
-    desc: 'Kính râm ngầu + Màu phim cổ điển ấm áp',
+    name: "Cool & Retro",
+    icon: "🕶️",
+    desc: "Kính râm ngầu + Màu phim cổ điển ấm áp",
     stickers: [
-      { id: 'stk_gls', type: 'emoji', emoji: '🕶️', name: 'Kính râm', anchor: 'nose', scale: 1.65, rotation: 0, opacity: 1, offsetY: -14 },
+      {
+        id: "stk_gls",
+        type: "emoji",
+        emoji: "🕶️",
+        name: "Kính râm",
+        anchor: "nose",
+        scale: 1.65,
+        rotation: 0,
+        opacity: 1,
+        offsetY: -14,
+      },
     ],
-    beauty: { smooth: 40, bright: 15, rosy: 20, glow: 15, slim: 10, eyes: 8, lip: 15, blush: 20, temp: 15 },
-    look: { lip: 'nude', blush: 'cold' },
-    color: { ev: 0.1, flt: 'film', fltA: 40 },
+    beauty: {
+      smooth: 40,
+      bright: 15,
+      rosy: 20,
+      glow: 15,
+      slim: 10,
+      eyes: 8,
+      lip: 15,
+      blush: 20,
+      temp: 15,
+    },
+    look: { lip: "nude", blush: "cold" },
+    color: { ev: 0.1, flt: "film", fltA: 40 },
   },
 ];
 
-const POPULAR_EMOJIS = ['✨', '⭐', '🌸', '👑', '🐱', '💖', '🎉', '🎀', '🔥', '💎', '🍉', '🦋', '🔴'];
+const POPULAR_EMOJIS = [
+  "✨",
+  "⭐",
+  "🌸",
+  "👑",
+  "🐱",
+  "💖",
+  "🎉",
+  "🎀",
+  "🔥",
+  "💎",
+  "🍉",
+  "🦋",
+  "🔴",
+];
 
 const LIP_COLORS = [
-  { id: 'rose', name: 'Hồng đất', color: '#c2566a' },
-  { id: 'peach', name: 'Đào căng', color: '#f0705f' },
-  { id: 'velvet', name: 'Hồng nhung', color: '#c9405d' },
-  { id: 'coral', name: 'San hô', color: '#ee6a52' },
-  { id: 'cherry', name: 'Đỏ cherry', color: '#b8202f' },
-  { id: 'nude', name: 'Nude Tây', color: '#c98a7e' },
-  { id: 'ombre', name: 'Lòng môi đỏ', color: '#c8253a' },
+  { id: "rose", name: "Hồng đất", color: "#c2566a" },
+  { id: "peach", name: "Đào căng", color: "#f0705f" },
+  { id: "velvet", name: "Hồng nhung", color: "#c9405d" },
+  { id: "coral", name: "San hô", color: "#ee6a52" },
+  { id: "cherry", name: "Đỏ cherry", color: "#b8202f" },
+  { id: "nude", name: "Nude Tây", color: "#c98a7e" },
+  { id: "ombre", name: "Lòng môi đỏ", color: "#c8253a" },
 ];
 
 const BLUSH_STYLES = [
-  { id: 'round', name: 'Hồng tròn tự nhiên' },
-  { id: 'peach', name: 'Má đào xếch cao' },
-  { id: 'under', name: 'Dưới mắt lệ đào' },
-  { id: 'cold', name: 'Say nắng ngang mũi' },
+  { id: "round", name: "Hồng tròn tự nhiên" },
+  { id: "peach", name: "Má đào xếch cao" },
+  { id: "under", name: "Dưới mắt lệ đào" },
+  { id: "cold", name: "Say nắng ngang mũi" },
 ];
 
 export default function FilterStudio() {
   // Trạng thái Filter đang thiết kế
-  const [filterId, setFilterId] = useState(() => 'filter_' + Date.now().toString(36));
-  const [filterName, setFilterName] = useState('Bộ Lọc SGT Xinh');
-  const [filterIcon, setFilterIcon] = useState('✨');
+  const [filterId, setFilterId] = useState(() => "filter_" + Date.now().toString(36));
+  const [filterName, setFilterName] = useState("Bộ Lọc SGT Xinh");
+  const [filterIcon, setFilterIcon] = useState("✨");
   const [stickers, setStickers] = useState([
-    { id: 'stk_init_1', type: 'badge_sgt', name: 'Huy hiệu SGT', anchor: 'cheeks', scale: 1, rotation: 0, opacity: 1 },
+    {
+      id: "stk_init_1",
+      type: "badge_sgt",
+      name: "Huy hiệu SGT",
+      anchor: "cheeks",
+      scale: 1,
+      rotation: 0,
+      opacity: 1,
+    },
   ]);
   const [selectedStkIdx, setSelectedStkIdx] = useState(0);
 
@@ -151,23 +397,23 @@ export default function FilterStudio() {
     eyes: 12,
     lip: 20,
     blush: 30,
-    tone: 'cream',
+    tone: "cream",
     temp: 0,
   });
 
   // Thông số Trang điểm & Màu sắc
-  const [look, setLook] = useState({ lip: 'rose', blush: 'round' });
-  const [color, setColor] = useState({ ev: 0.1, flt: 'none', fltA: 0 });
+  const [look, setLook] = useState({ lip: "rose", blush: "round" });
+  const [color, setColor] = useState({ ev: 0.1, flt: "none", fltA: 0 });
 
   // Giao diện & Chế độ Model
-  const [activeTab, setActiveTab] = useState('stickers'); // 'stickers' | 'presets' | 'skin' | 'makeup' | 'color' | 'myFilters'
-  const [modelKey, setModelKey] = useState('demo-1'); // 'demo-1' | 'demo-2' | 'upload' | 'camera'
-  const [stkCategory, setStkCategory] = useState('sgt');
+  const [activeTab, setActiveTab] = useState("stickers"); // 'stickers' | 'presets' | 'skin' | 'makeup' | 'color' | 'myFilters'
+  const [modelKey, setModelKey] = useState("demo-1"); // 'demo-1' | 'demo-2' | 'upload' | 'camera'
+  const [stkCategory, setStkCategory] = useState("sgt");
   const [showWireframe, setShowWireframe] = useState(true);
   const [snappedAnchor, setSnappedAnchor] = useState(null);
   const [faceCount, setFaceCount] = useState(0);
   const [compareBefore, setCompareBefore] = useState(false);
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useState("");
   const [savedList, setSavedList] = useState(() => getCustomFilters());
 
   // Refs
@@ -200,38 +446,41 @@ export default function FilterStudio() {
   const selectedStkIdxRef = useRef(selectedStkIdx);
   selectedStkIdxRef.current = selectedStkIdx;
 
-  const showToast = msg => {
+  const showToast = (msg) => {
     setToast(msg);
-    setTimeout(() => setToast(''), 3000);
+    setTimeout(() => setToast(""), 3000);
   };
 
   // Nạp Model (Demo ảnh hoặc Webcam)
   useEffect(() => {
     faceLoad();
 
-    if (modelKey === 'camera') {
+    if (modelKey === "camera") {
       if (sampleImgRef.current) sampleImgRef.current = null;
-      navigator.mediaDevices?.getUserMedia({
-        // Webcam laptop gốc 16:9 ngang — xin đúng tỉ lệ để nhận đủ khung hình rộng
-        video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: false,
-      }).then(s => {
-        streamRef.current = s;
-        if (videoRef.current) {
-          videoRef.current.srcObject = s;
-          videoRef.current.play().catch(() => {});
-        }
-      }).catch(err => {
-        console.warn('Không thể mở camera, chuyển sang demo:', err);
-        setModelKey('demo-1');
-      });
+      navigator.mediaDevices
+        ?.getUserMedia({
+          // Webcam laptop gốc 16:9 ngang — xin đúng tỉ lệ để nhận đủ khung hình rộng
+          video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false,
+        })
+        .then((s) => {
+          streamRef.current = s;
+          if (videoRef.current) {
+            videoRef.current.srcObject = s;
+            videoRef.current.play().catch(() => {});
+          }
+        })
+        .catch((err) => {
+          console.warn("Không thể mở camera, chuyển sang demo:", err);
+          setModelKey("demo-1");
+        });
     } else {
       if (streamRef.current) {
-        streamRef.current.getTracks().forEach(t => t.stop());
+        streamRef.current.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
       }
       // Nạp ảnh mẫu nội bộ (100% offline)
-      const imgPath = modelKey === 'demo-2' ? '/assets/demo/demo-2.jpg' : '/assets/demo/demo-1.jpg';
+      const imgPath = modelKey === "demo-2" ? "/assets/demo/demo-2.jpg" : "/assets/demo/demo-1.jpg";
       const img = new Image();
       img.src = imgPath;
       img.onload = () => {
@@ -239,13 +488,13 @@ export default function FilterStudio() {
         facesRef.current = []; // Yêu cầu dò lại mặt trên ảnh mới
       };
       img.onerror = () => {
-        console.warn('Lỗi nạp ảnh demo:', imgPath);
+        console.warn("Lỗi nạp ảnh demo:", imgPath);
       };
     }
 
     return () => {
       if (streamRef.current) {
-        streamRef.current.getTracks().forEach(t => t.stop());
+        streamRef.current.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
       }
     };
@@ -259,11 +508,12 @@ export default function FilterStudio() {
       if (!active) return;
       const cv = canvasRef.current;
       if (cv) {
-        const c = cv.getContext('2d');
+        const c = cv.getContext("2d");
         const v = videoRef.current;
         const im = sampleImgRef.current;
 
-        const srcEl = (modelKey === 'camera' && v && v.readyState >= 2) ? v : (im && im.complete ? im : null);
+        const srcEl =
+          modelKey === "camera" && v && v.readyState >= 2 ? v : im && im.complete ? im : null;
 
         if (srcEl) {
           const sw = srcEl.videoWidth || srcEl.naturalWidth || 720;
@@ -275,8 +525,8 @@ export default function FilterStudio() {
             // Đặt khung preview bám đúng tỉ lệ nguồn (webcam 16:9 → khung ngang rộng full)
             const box = canvasBoxRef.current;
             if (box && sw > 0 && sh > 0) {
-              box.style.setProperty('--fs-aspect', `${sw} / ${sh}`);
-              box.style.setProperty('--fs-aspect-num', String(sw / sh));
+              box.style.setProperty("--fs-aspect", `${sw} / ${sh}`);
+              box.style.setProperty("--fs-aspect-num", String(sw / sh));
             }
           }
 
@@ -325,7 +575,7 @@ export default function FilterStudio() {
           if (compBefore || !faces || faces.length === 0) {
             c.drawImage(srcEl, 0, 0, sw, sh);
           } else {
-            const fltM = col.flt && col.flt !== 'none' ? filterMatrix(col.flt) : null;
+            const fltM = col.flt && col.flt !== "none" ? filterMatrix(col.flt) : null;
             let outCv = null;
             try {
               outCv = renderBeauty({
@@ -343,7 +593,7 @@ export default function FilterStudio() {
                 temp: b.temp || 0,
                 cm: fltM ? fltM.cm : null,
                 co: fltM ? fltM.co : null,
-                fx: (col.flt && col.flt !== 'none') ? (col.fltA || 0) / 100 : 0,
+                fx: col.flt && col.flt !== "none" ? (col.fltA || 0) / 100 : 0,
                 ev: col.ev || 0,
               });
             } catch (err) {}
@@ -355,10 +605,17 @@ export default function FilterStudio() {
             }
 
             // 4. Vẽ Sticker khuôn mặt
-            drawCustomStickers(c, faces, rRect, stks, {
-              eyes: (b.eyes || 0) / 100,
-              slim: (b.slim || 0) / 100,
-            }, modelKey === 'camera');
+            drawCustomStickers(
+              c,
+              faces,
+              rRect,
+              stks,
+              {
+                eyes: (b.eyes || 0) / 100,
+                slim: (b.slim || 0) / 100,
+              },
+              modelKey === "camera",
+            );
 
             // 5. Vẽ khung điểm neo và khung tương tác của sticker đang chọn
             if (wire) {
@@ -383,17 +640,17 @@ export default function FilterStudio() {
 
   // Tô màu phần track slider đã kéo qua — tính % từ min/max/value, chạy sau mỗi lần render
   useEffect(() => {
-    document.querySelectorAll('.fs-range').forEach(el => {
+    document.querySelectorAll(".fs-range").forEach((el) => {
       const min = +el.min || 0;
       const max = +el.max || 0;
       const val = +el.value || 0;
       const p = max > min ? ((val - min) / (max - min)) * 100 : 0;
-      el.style.setProperty('--p', `${Math.min(100, Math.max(0, p)).toFixed(1)}%`);
+      el.style.setProperty("--p", `${Math.min(100, Math.max(0, p)).toFixed(1)}%`);
     });
   });
 
   // Đổi toạ độ Pointer sang toạ độ Canvas
-  const getCanvasPoint = useCallback(e => {
+  const getCanvasPoint = useCallback((e) => {
     const cv = canvasRef.current;
     if (!cv) return { x: 0, y: 0 };
     const rect = cv.getBoundingClientRect();
@@ -408,7 +665,7 @@ export default function FilterStudio() {
   }, []);
 
   // Xử lý Chạm / Chuột bấm xuống trên Canvas (Direct Interaction)
-  const handlePointerDown = e => {
+  const handlePointerDown = (e) => {
     const pt = getCanvasPoint(e);
     const faces = facesRef.current;
     if (!faces || !faces[0]) return;
@@ -420,11 +677,11 @@ export default function FilterStudio() {
       setSelectedStkIdx(hit.index);
       const stk = stickers[hit.index];
 
-      if (hit.handle === 'delete') {
+      if (hit.handle === "delete") {
         // Bấm nút ✕: Xóa sticker ngay lập tức
-        setStickers(prev => prev.filter((_, i) => i !== hit.index));
+        setStickers((prev) => prev.filter((_, i) => i !== hit.index));
         setSelectedStkIdx(-1);
-        showToast('Đã xóa sticker');
+        showToast("Đã xóa sticker");
         return;
       }
 
@@ -446,7 +703,7 @@ export default function FilterStudio() {
   };
 
   // Xử lý Rê chuột / Kéo ngón tay trên Canvas
-  const handlePointerMove = e => {
+  const handlePointerMove = (e) => {
     const drag = dragStateRef.current;
     if (!drag) return;
     const pt = getCanvasPoint(e);
@@ -456,12 +713,12 @@ export default function FilterStudio() {
     const rRect = { x: 0, y: 0, w: canvasRef.current.width, h: canvasRef.current.height };
     const P = faces[0].p;
 
-    setStickers(prev => {
+    setStickers((prev) => {
       const copy = [...prev];
       const cur = { ...copy[drag.stkIdx] };
       if (!cur) return prev;
 
-      if (drag.mode === 'body') {
+      if (drag.mode === "body") {
         // 1. Kiểm tra hút dính thông minh (Magnetic Landmark Snapping)
         const snap = findNearestAnchor(pt.x, pt.y, P, rRect);
 
@@ -479,12 +736,12 @@ export default function FilterStudio() {
           cur.offsetY = Math.round(drag.initOffsetY + dy);
           setSnappedAnchor(null);
         }
-      } else if (drag.mode === 'rotate') {
+      } else if (drag.mode === "rotate") {
         // 2. Xoay góc tự do
         const curAngle = Math.atan2(pt.y - drag.centerPt.y, pt.x - drag.centerPt.x);
         const deltaDeg = ((curAngle - drag.startAngle) * 180) / Math.PI;
         cur.rotation = Math.round((drag.initRot + deltaDeg) % 360);
-      } else if (drag.mode === 'scale') {
+      } else if (drag.mode === "scale") {
         // 3. Phóng to / Thu nhỏ
         const curDist = Math.hypot(pt.x - drag.centerPt.x, pt.y - drag.centerPt.y);
         const scaleRatio = curDist / drag.startDist;
@@ -503,61 +760,61 @@ export default function FilterStudio() {
   };
 
   // Thêm sticker từ danh mục
-  const handleAddPresetSticker = item => {
+  const handleAddPresetSticker = (item) => {
     const newStk = {
       ...item,
-      id: 'stk_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      id: "stk_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
     };
-    setStickers(prev => [...prev, newStk]);
+    setStickers((prev) => [...prev, newStk]);
     setSelectedStkIdx(stickers.length);
     showToast(`Đã thêm: ${item.name} (chạm kéo trên mặt để dời)`);
   };
 
   // Tải tệp ảnh chân dung mẫu từ máy
-  const handleUploadUserPortrait = e => {
+  const handleUploadUserPortrait = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = ev => {
+    reader.onload = (ev) => {
       const img = new Image();
       img.src = ev.target.result;
       img.onload = () => {
         sampleImgRef.current = img;
         facesRef.current = [];
-        setModelKey('upload');
-        showToast('Đã tải ảnh chân dung lên!');
+        setModelKey("upload");
+        showToast("Đã tải ảnh chân dung lên!");
       };
     };
     reader.readAsDataURL(file);
-    e.target.value = '';
+    e.target.value = "";
   };
 
   // Tải tệp PNG sticker từ máy
-  const handleUploadCustomSticker = e => {
+  const handleUploadCustomSticker = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = ev => {
+    reader.onload = (ev) => {
       const newStk = {
-        id: 'stk_custom_' + Date.now().toString(36),
-        name: file.name.replace(/\.[^/.]+$/, ''),
-        type: 'image',
+        id: "stk_custom_" + Date.now().toString(36),
+        name: file.name.replace(/\.[^/.]+$/, ""),
+        type: "image",
         url: ev.target.result,
-        anchor: 'cheeks',
+        anchor: "cheeks",
         scale: 1,
         rotation: 0,
         opacity: 1,
       };
-      setStickers(prev => [...prev, newStk]);
+      setStickers((prev) => [...prev, newStk]);
       setSelectedStkIdx(stickers.length);
-      showToast('Đã tải ảnh sticker lên!');
+      showToast("Đã tải ảnh sticker lên!");
     };
     reader.readAsDataURL(file);
-    e.target.value = '';
+    e.target.value = "";
   };
 
   // Áp dụng bộ lọc mẫu 1-chạm (Template)
-  const handleApplyTemplate = tpl => {
+  const handleApplyTemplate = (tpl) => {
     setFilterName(tpl.name);
     setFilterIcon(tpl.icon);
     setStickers(tpl.stickers || []);
@@ -572,7 +829,7 @@ export default function FilterStudio() {
   const handleSaveFilter = () => {
     const filterObj = {
       id: filterId,
-      name: filterName.trim() || 'Bộ lọc chưa đặt tên',
+      name: filterName.trim() || "Bộ lọc chưa đặt tên",
       icon: filterIcon,
       stickers,
       beauty,
@@ -582,46 +839,46 @@ export default function FilterStudio() {
     const ok = saveCustomFilter(filterObj);
     if (ok) {
       setSavedList(getCustomFilters());
-      showToast('Đã lưu bộ lọc thành công! Vào Booth để dùng ngay.');
+      showToast("Đã lưu bộ lọc thành công! Vào Booth để dùng ngay.");
     }
   };
 
   // Xuất file JSON
   const handleExportJson = () => {
     const jsonStr = exportFiltersJson();
-    const blob = new Blob([jsonStr], { type: 'application/json' });
+    const blob = new Blob([jsonStr], { type: "application/json" });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
+    const a = document.createElement("a");
     a.href = url;
     a.download = `sgt_filters_${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast('Đã xuất tệp JSON cấu hình bộ lọc!');
+    showToast("Đã xuất tệp JSON cấu hình bộ lọc!");
   };
 
   // Nhập file JSON
-  const handleImportJson = e => {
+  const handleImportJson = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = ev => {
+    reader.onload = (ev) => {
       const res = importFiltersJson(ev.target.result);
       if (res.success) {
         setSavedList(getCustomFilters());
         showToast(`Nhập thành công ${res.count} bộ lọc!`);
       } else {
-        alert('Lỗi nạp tệp: ' + res.error);
+        alert("Lỗi nạp tệp: " + res.error);
       }
     };
     reader.readAsText(file);
-    e.target.value = '';
+    e.target.value = "";
   };
 
   // Áp dụng filter đã lưu
-  const handleLoadSaved = f => {
+  const handleLoadSaved = (f) => {
     setFilterId(f.id);
     setFilterName(f.name);
-    setFilterIcon(f.icon || '✨');
+    setFilterIcon(f.icon || "✨");
     setStickers(f.stickers || []);
     if (f.beauty) setBeauty(f.beauty);
     if (f.look) setLook(f.look);
@@ -635,7 +892,7 @@ export default function FilterStudio() {
     <div className="fs-body">
       {/* 1. Header Bar */}
       <header className="fs-header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <a href="/" className="fs-brand" title="Quay về Trang chủ Saigon Trade">
             <span className="fs-logo-mark">SGT</span>
             <span>Filter Studio</span>
@@ -657,7 +914,7 @@ export default function FilterStudio() {
               type="text"
               className="fs-name-input"
               value={filterName}
-              onChange={e => setFilterName(e.target.value)}
+              onChange={(e) => setFilterName(e.target.value)}
               placeholder="Đặt tên bộ lọc..."
             />
           </div>
@@ -675,13 +932,18 @@ export default function FilterStudio() {
             title="Nhấn giữ để so sánh ảnh gốc"
           >
             <Icon name="sparkle" size={14} />
-            <span>{compareBefore ? 'Đang xem ảnh gốc' : 'Giữ xem gốc'}</span>
+            <span>{compareBefore ? "Đang xem ảnh gốc" : "Giữ xem gốc"}</span>
           </button>
 
           <label className="fs-btn" title="Nhập cấu hình từ máy">
             <Icon name="upload" size={14} />
             <span>Nhập</span>
-            <input type="file" accept=".json" style={{ display: 'none' }} onChange={handleImportJson} />
+            <input
+              type="file"
+              accept=".json"
+              style={{ display: "none" }}
+              onChange={handleImportJson}
+            />
           </label>
 
           <button type="button" className="fs-btn" onClick={handleExportJson} title="Xuất tệp JSON">
@@ -707,13 +969,13 @@ export default function FilterStudio() {
         <div className="fs-stage-wrap">
           {/* Status Badge */}
           <div className="fs-status-pill">
-            <span className={`fs-status-dot ${faceState() === 1 ? 'loading' : ''}`} />
+            <span className={`fs-status-dot ${faceState() === 1 ? "loading" : ""}`} />
             <span>
               {faceState() === 2
                 ? `Đã nhận diện: ${faceCount} khuôn mặt`
                 : faceState() === 1
-                ? 'Đang nạp AI...'
-                : 'Chưa thấy mặt'}
+                  ? "Đang nạp AI..."
+                  : "Chưa thấy mặt"}
             </span>
           </div>
 
@@ -721,29 +983,34 @@ export default function FilterStudio() {
           <div className="fs-model-bar">
             <button
               type="button"
-              className={`fs-model-pill ${modelKey === 'demo-1' ? 'active' : ''}`}
-              onClick={() => setModelKey('demo-1')}
+              className={`fs-model-pill ${modelKey === "demo-1" ? "active" : ""}`}
+              onClick={() => setModelKey("demo-1")}
             >
               <Icon name="user" size={13} />
               <span>Mẫu Nữ 1</span>
             </button>
             <button
               type="button"
-              className={`fs-model-pill ${modelKey === 'demo-2' ? 'active' : ''}`}
-              onClick={() => setModelKey('demo-2')}
+              className={`fs-model-pill ${modelKey === "demo-2" ? "active" : ""}`}
+              onClick={() => setModelKey("demo-2")}
             >
               <Icon name="user" size={13} />
               <span>Mẫu Nữ 2</span>
             </button>
-            <label className={`fs-model-pill ${modelKey === 'upload' ? 'active' : ''}`}>
+            <label className={`fs-model-pill ${modelKey === "upload" ? "active" : ""}`}>
               <Icon name="upload" size={13} />
               <span>Tải ảnh</span>
-              <input type="file" accept="image/*" style={{ display: 'none' }} onChange={handleUploadUserPortrait} />
+              <input
+                type="file"
+                accept="image/*"
+                style={{ display: "none" }}
+                onChange={handleUploadUserPortrait}
+              />
             </label>
             <button
               type="button"
-              className={`fs-model-pill ${modelKey === 'camera' ? 'active' : ''}`}
-              onClick={() => setModelKey('camera')}
+              className={`fs-model-pill ${modelKey === "camera" ? "active" : ""}`}
+              onClick={() => setModelKey("camera")}
             >
               <Icon name="camera" size={13} />
               <span>Camera</span>
@@ -766,15 +1033,15 @@ export default function FilterStudio() {
           <div className="fs-stage-toolbar">
             <button
               type="button"
-              className={`fs-tool-btn ${showWireframe ? 'active' : ''}`}
-              onClick={() => setShowWireframe(v => !v)}
+              className={`fs-tool-btn ${showWireframe ? "active" : ""}`}
+              onClick={() => setShowWireframe((v) => !v)}
               title="Hiện các điểm neo giải phẫu trên mặt"
             >
               <Icon name="fit" size={14} />
-              <span>Điểm neo: {showWireframe ? 'BẬT' : 'TẮT'}</span>
+              <span>Điểm neo: {showWireframe ? "BẬT" : "TẮT"}</span>
             </button>
 
-            <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)' }}>
+            <span style={{ fontSize: 11, color: "rgba(255,255,255,0.6)" }}>
               Mẹo: Kéo trực tiếp sticker trên mặt để định vị, xoay và chỉnh cỡ
             </span>
           </div>
@@ -786,48 +1053,48 @@ export default function FilterStudio() {
           <div className="fs-tabs">
             <button
               type="button"
-              className={`fs-tab ${activeTab === 'stickers' ? 'active' : ''}`}
-              onClick={() => setActiveTab('stickers')}
+              className={`fs-tab ${activeTab === "stickers" ? "active" : ""}`}
+              onClick={() => setActiveTab("stickers")}
             >
               <Icon name="image" size={13} />
               <span>Sticker</span>
             </button>
             <button
               type="button"
-              className={`fs-tab ${activeTab === 'presets' ? 'active' : ''}`}
-              onClick={() => setActiveTab('presets')}
+              className={`fs-tab ${activeTab === "presets" ? "active" : ""}`}
+              onClick={() => setActiveTab("presets")}
             >
               <Icon name="sparkle" size={13} />
               <span>Mẫu Sẵn</span>
             </button>
             <button
               type="button"
-              className={`fs-tab ${activeTab === 'skin' ? 'active' : ''}`}
-              onClick={() => setActiveTab('skin')}
+              className={`fs-tab ${activeTab === "skin" ? "active" : ""}`}
+              onClick={() => setActiveTab("skin")}
             >
               <Icon name="user" size={13} />
               <span>Da & Dáng</span>
             </button>
             <button
               type="button"
-              className={`fs-tab ${activeTab === 'makeup' ? 'active' : ''}`}
-              onClick={() => setActiveTab('makeup')}
+              className={`fs-tab ${activeTab === "makeup" ? "active" : ""}`}
+              onClick={() => setActiveTab("makeup")}
             >
               <Icon name="sparkle" size={13} />
               <span>Makeup</span>
             </button>
             <button
               type="button"
-              className={`fs-tab ${activeTab === 'color' ? 'active' : ''}`}
-              onClick={() => setActiveTab('color')}
+              className={`fs-tab ${activeTab === "color" ? "active" : ""}`}
+              onClick={() => setActiveTab("color")}
             >
               <Icon name="filters" size={13} />
               <span>Màu Sắc</span>
             </button>
             <button
               type="button"
-              className={`fs-tab ${activeTab === 'myFilters' ? 'active' : ''}`}
-              onClick={() => setActiveTab('myFilters')}
+              className={`fs-tab ${activeTab === "myFilters" ? "active" : ""}`}
+              onClick={() => setActiveTab("myFilters")}
             >
               <Icon name="folder" size={13} />
               <span>Đã Lưu ({savedList.length})</span>
@@ -836,14 +1103,19 @@ export default function FilterStudio() {
 
           <div className="fs-tab-content">
             {/* TAB 1: STICKERS */}
-            {activeTab === 'stickers' && (
+            {activeTab === "stickers" && (
               <>
                 <div className="fs-section">
                   <div className="fs-sec-title">
                     <span>Thư Viện Sticker Bấm Thêm</span>
-                    <label className="fs-btn" style={{ padding: '3px 8px', fontSize: 11 }}>
+                    <label className="fs-btn" style={{ padding: "3px 8px", fontSize: 11 }}>
                       + Tải PNG
-                      <input type="file" accept="image/png,image/webp" style={{ display: 'none' }} onChange={handleUploadCustomSticker} />
+                      <input
+                        type="file"
+                        accept="image/png,image/webp"
+                        style={{ display: "none" }}
+                        onChange={handleUploadCustomSticker}
+                      />
                     </label>
                   </div>
 
@@ -853,7 +1125,7 @@ export default function FilterStudio() {
                       <button
                         key={key}
                         type="button"
-                        className={`fs-subcat-btn ${stkCategory === key ? 'active' : ''}`}
+                        className={`fs-subcat-btn ${stkCategory === key ? "active" : ""}`}
                         onClick={() => setStkCategory(key)}
                       >
                         {cat.name}
@@ -870,7 +1142,7 @@ export default function FilterStudio() {
                         title={`Thêm ${stk.name}`}
                         onClick={() => handleAddPresetSticker(stk)}
                       >
-                        {stk.type === 'badge_sgt' ? (
+                        {stk.type === "badge_sgt" ? (
                           <span className="fs-custom-stk-badge">SGT</span>
                         ) : (
                           <span>{stk.emoji}</span>
@@ -885,19 +1157,26 @@ export default function FilterStudio() {
                     <span>Sticker Trên Mặt ({stickers.length})</span>
                   </div>
                   {stickers.length === 0 ? (
-                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', textAlign: 'center', padding: '12px 0' }}>
+                    <div
+                      style={{
+                        fontSize: 12,
+                        color: "rgba(255,255,255,0.5)",
+                        textAlign: "center",
+                        padding: "12px 0",
+                      }}
+                    >
                       Chưa có sticker nào. Chọn từ thư viện mẫu ở trên!
                     </div>
                   ) : (
                     stickers.map((stk, idx) => (
                       <div
                         key={stk.id}
-                        className={`fs-layer-card ${selectedStkIdx === idx ? 'selected' : ''}`}
+                        className={`fs-layer-card ${selectedStkIdx === idx ? "selected" : ""}`}
                         onClick={() => setSelectedStkIdx(idx)}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                           <span style={{ fontSize: 20 }}>
-                            {stk.type === 'badge_sgt' ? (
+                            {stk.type === "badge_sgt" ? (
                               <span className="fs-custom-stk-badge sm">SGT</span>
                             ) : (
                               stk.emoji || <Icon name="image" size={16} />
@@ -907,20 +1186,20 @@ export default function FilterStudio() {
                             <div style={{ fontSize: 12.5, fontWeight: 700 }}>
                               {stk.name || `Sticker #${idx + 1}`}
                             </div>
-                            <div style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.5)' }}>
-                              Neo: {FACE_ANCHORS[stk.anchor]?.name?.split(' ')[0] || stk.anchor}
+                            <div style={{ fontSize: 10.5, color: "rgba(255,255,255,0.5)" }}>
+                              Neo: {FACE_ANCHORS[stk.anchor]?.name?.split(" ")[0] || stk.anchor}
                             </div>
                           </div>
                         </div>
 
-                        <div style={{ display: 'flex', gap: 6 }}>
+                        <div style={{ display: "flex", gap: 6 }}>
                           <button
                             type="button"
                             className="fs-del-btn"
                             title="Xóa sticker này"
-                            onClick={e => {
+                            onClick={(e) => {
                               e.stopPropagation();
-                              setStickers(prev => prev.filter((_, i) => i !== idx));
+                              setStickers((prev) => prev.filter((_, i) => i !== idx));
                               if (selectedStkIdx === idx) setSelectedStkIdx(-1);
                             }}
                           >
@@ -944,17 +1223,22 @@ export default function FilterStudio() {
                       </div>
                       <select
                         className="fs-select"
-                        value={currentStk.anchor || 'cheeks'}
-                        onChange={e => {
+                        value={currentStk.anchor || "cheeks"}
+                        onChange={(e) => {
                           const val = e.target.value;
-                          setStickers(prev => {
+                          setStickers((prev) => {
                             const c = [...prev];
-                            c[selectedStkIdx] = { ...c[selectedStkIdx], anchor: val, offsetX: 0, offsetY: 0 };
+                            c[selectedStkIdx] = {
+                              ...c[selectedStkIdx],
+                              anchor: val,
+                              offsetX: 0,
+                              offsetY: 0,
+                            };
                             return c;
                           });
                         }}
                       >
-                        {Object.values(FACE_ANCHORS).map(anc => (
+                        {Object.values(FACE_ANCHORS).map((anc) => (
                           <option key={anc.id} value={anc.id}>
                             {anc.name}
                           </option>
@@ -965,7 +1249,9 @@ export default function FilterStudio() {
                     <div className="fs-slider-row">
                       <div className="fs-slider-header">
                         <span>Kích thước</span>
-                        <span className="fs-slider-val">{Math.round((currentStk.scale || 1) * 100)}%</span>
+                        <span className="fs-slider-val">
+                          {Math.round((currentStk.scale || 1) * 100)}%
+                        </span>
                       </div>
                       <input
                         type="range"
@@ -974,9 +1260,9 @@ export default function FilterStudio() {
                         max="2.5"
                         step="0.05"
                         value={currentStk.scale || 1}
-                        onChange={e => {
+                        onChange={(e) => {
                           const val = +e.target.value;
-                          setStickers(prev => {
+                          setStickers((prev) => {
                             const c = [...prev];
                             c[selectedStkIdx] = { ...c[selectedStkIdx], scale: val };
                             return c;
@@ -997,9 +1283,9 @@ export default function FilterStudio() {
                         max="180"
                         step="1"
                         value={currentStk.rotation || 0}
-                        onChange={e => {
+                        onChange={(e) => {
                           const val = +e.target.value;
-                          setStickers(prev => {
+                          setStickers((prev) => {
                             const c = [...prev];
                             c[selectedStkIdx] = { ...c[selectedStkIdx], rotation: val };
                             return c;
@@ -1011,7 +1297,9 @@ export default function FilterStudio() {
                     <div className="fs-slider-row">
                       <div className="fs-slider-header">
                         <span>Độ trong suốt</span>
-                        <span className="fs-slider-val">{Math.round((currentStk.opacity ?? 1) * 100)}%</span>
+                        <span className="fs-slider-val">
+                          {Math.round((currentStk.opacity ?? 1) * 100)}%
+                        </span>
                       </div>
                       <input
                         type="range"
@@ -1020,9 +1308,9 @@ export default function FilterStudio() {
                         max="1"
                         step="0.05"
                         value={currentStk.opacity ?? 1}
-                        onChange={e => {
+                        onChange={(e) => {
                           const val = +e.target.value;
-                          setStickers(prev => {
+                          setStickers((prev) => {
                             const c = [...prev];
                             c[selectedStkIdx] = { ...c[selectedStkIdx], opacity: val };
                             return c;
@@ -1036,7 +1324,7 @@ export default function FilterStudio() {
             )}
 
             {/* TAB 2: PRESETS (1-CLICK TEMPLATES) */}
-            {activeTab === 'presets' && (
+            {activeTab === "presets" && (
               <div className="fs-section">
                 <div className="fs-sec-title">
                   <span>Mẫu Bộ Lọc Có Sẵn (1 Chạm)</span>
@@ -1050,7 +1338,11 @@ export default function FilterStudio() {
                       onClick={() => handleApplyTemplate(tpl)}
                     >
                       <span className="fs-preset-icon">
-                        {tpl.icon === 'SGT' ? <span className="fs-custom-stk-badge sm">SGT</span> : tpl.icon}
+                        {tpl.icon === "SGT" ? (
+                          <span className="fs-custom-stk-badge sm">SGT</span>
+                        ) : (
+                          tpl.icon
+                        )}
                       </span>
                       <span className="fs-preset-name">{tpl.name}</span>
                       <span className="fs-preset-desc">{tpl.desc}</span>
@@ -1061,15 +1353,28 @@ export default function FilterStudio() {
             )}
 
             {/* TAB 3: SKIN & SHAPE */}
-            {activeTab === 'skin' && (
+            {activeTab === "skin" && (
               <div className="fs-section">
                 <div className="fs-sec-title">
                   <span>Da & Dáng Mặt (WebGL 60 FPS)</span>
                   <button
                     type="button"
                     className="fs-del-btn"
-                    style={{ fontSize: 11, color: 'var(--fs-cyan)' }}
-                    onClick={() => setBeauty({ smooth: 40, bright: 25, rosy: 20, glow: 15, slim: 10, eyes: 10, lip: 0, blush: 0, tone: 'cream', temp: 0 })}
+                    style={{ fontSize: 11, color: "var(--fs-cyan)" }}
+                    onClick={() =>
+                      setBeauty({
+                        smooth: 40,
+                        bright: 25,
+                        rosy: 20,
+                        glow: 15,
+                        slim: 10,
+                        eyes: 10,
+                        lip: 0,
+                        blush: 0,
+                        tone: "cream",
+                        temp: 0,
+                      })
+                    }
                   >
                     Đặt lại
                   </button>
@@ -1086,7 +1391,7 @@ export default function FilterStudio() {
                     min="0"
                     max="100"
                     value={beauty.smooth}
-                    onChange={e => setBeauty(b => ({ ...b, smooth: +e.target.value }))}
+                    onChange={(e) => setBeauty((b) => ({ ...b, smooth: +e.target.value }))}
                   />
                 </div>
 
@@ -1101,7 +1406,7 @@ export default function FilterStudio() {
                     min="0"
                     max="100"
                     value={beauty.bright}
-                    onChange={e => setBeauty(b => ({ ...b, bright: +e.target.value }))}
+                    onChange={(e) => setBeauty((b) => ({ ...b, bright: +e.target.value }))}
                   />
                 </div>
 
@@ -1116,7 +1421,7 @@ export default function FilterStudio() {
                     min="0"
                     max="100"
                     value={beauty.rosy}
-                    onChange={e => setBeauty(b => ({ ...b, rosy: +e.target.value }))}
+                    onChange={(e) => setBeauty((b) => ({ ...b, rosy: +e.target.value }))}
                   />
                 </div>
 
@@ -1131,7 +1436,7 @@ export default function FilterStudio() {
                     min="0"
                     max="100"
                     value={beauty.glow}
-                    onChange={e => setBeauty(b => ({ ...b, glow: +e.target.value }))}
+                    onChange={(e) => setBeauty((b) => ({ ...b, glow: +e.target.value }))}
                   />
                 </div>
 
@@ -1146,7 +1451,7 @@ export default function FilterStudio() {
                     min="0"
                     max="100"
                     value={beauty.slim}
-                    onChange={e => setBeauty(b => ({ ...b, slim: +e.target.value }))}
+                    onChange={(e) => setBeauty((b) => ({ ...b, slim: +e.target.value }))}
                   />
                 </div>
 
@@ -1161,7 +1466,7 @@ export default function FilterStudio() {
                     min="0"
                     max="100"
                     value={beauty.eyes}
-                    onChange={e => setBeauty(b => ({ ...b, eyes: +e.target.value }))}
+                    onChange={(e) => setBeauty((b) => ({ ...b, eyes: +e.target.value }))}
                   />
                 </div>
 
@@ -1176,19 +1481,19 @@ export default function FilterStudio() {
                     min="-100"
                     max="100"
                     value={beauty.temp || 0}
-                    onChange={e => setBeauty(b => ({ ...b, temp: +e.target.value }))}
+                    onChange={(e) => setBeauty((b) => ({ ...b, temp: +e.target.value }))}
                   />
                 </div>
               </div>
             )}
 
             {/* TAB 4: MAKEUP */}
-            {activeTab === 'makeup' && (
+            {activeTab === "makeup" && (
               <>
                 <div className="fs-section">
                   <div className="fs-sec-title">
                     <span>Son Môi</span>
-                    <span style={{ fontSize: 11, color: 'var(--fs-cyan)' }}>{look.lip}</span>
+                    <span style={{ fontSize: 11, color: "var(--fs-cyan)" }}>{look.lip}</span>
                   </div>
 
                   <div className="fs-slider-row">
@@ -1202,31 +1507,41 @@ export default function FilterStudio() {
                       min="0"
                       max="100"
                       value={beauty.lip}
-                      onChange={e => setBeauty(b => ({ ...b, lip: +e.target.value }))}
+                      onChange={(e) => setBeauty((b) => ({ ...b, lip: +e.target.value }))}
                     />
                   </div>
 
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
-                    {LIP_COLORS.map(item => (
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
+                    {LIP_COLORS.map((item) => (
                       <button
                         key={item.id}
                         type="button"
-                        onClick={() => setLook(l => ({ ...l, lip: item.id }))}
+                        onClick={() => setLook((l) => ({ ...l, lip: item.id }))}
                         style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
+                          display: "inline-flex",
+                          alignItems: "center",
                           gap: 6,
-                          padding: '4px 8px',
+                          padding: "4px 8px",
                           borderRadius: 99,
-                          border: look.lip === item.id ? '2px solid #fff' : '1px solid rgba(255,255,255,0.15)',
-                          background: 'rgba(255,255,255,0.06)',
-                          color: '#fff',
+                          border:
+                            look.lip === item.id
+                              ? "2px solid #fff"
+                              : "1px solid rgba(255,255,255,0.15)",
+                          background: "rgba(255,255,255,0.06)",
+                          color: "#fff",
                           fontSize: 11,
                           fontWeight: 700,
-                          cursor: 'pointer',
+                          cursor: "pointer",
                         }}
                       >
-                        <span style={{ width: 12, height: 12, borderRadius: '50%', background: item.color }} />
+                        <span
+                          style={{
+                            width: 12,
+                            height: 12,
+                            borderRadius: "50%",
+                            background: item.color,
+                          }}
+                        />
                         <span>{item.name}</span>
                       </button>
                     ))}
@@ -1249,7 +1564,7 @@ export default function FilterStudio() {
                       min="0"
                       max="100"
                       value={beauty.blush}
-                      onChange={e => setBeauty(b => ({ ...b, blush: +e.target.value }))}
+                      onChange={(e) => setBeauty((b) => ({ ...b, blush: +e.target.value }))}
                     />
                   </div>
 
@@ -1260,9 +1575,9 @@ export default function FilterStudio() {
                     <select
                       className="fs-select"
                       value={look.blush}
-                      onChange={e => setLook(l => ({ ...l, blush: e.target.value }))}
+                      onChange={(e) => setLook((l) => ({ ...l, blush: e.target.value }))}
                     >
-                      {BLUSH_STYLES.map(s => (
+                      {BLUSH_STYLES.map((s) => (
                         <option key={s.id} value={s.id}>
                           {s.name}
                         </option>
@@ -1274,7 +1589,7 @@ export default function FilterStudio() {
             )}
 
             {/* TAB 5: COLOR & OPTICS */}
-            {activeTab === 'color' && (
+            {activeTab === "color" && (
               <div className="fs-section">
                 <div className="fs-sec-title">
                   <span>Màu Sắc & Bù Sáng Quang Học</span>
@@ -1283,7 +1598,9 @@ export default function FilterStudio() {
                 <div className="fs-slider-row">
                   <div className="fs-slider-header">
                     <span>Bù sáng quang học EV</span>
-                    <span className="fs-slider-val">{color.ev > 0 ? `+${color.ev}` : color.ev}</span>
+                    <span className="fs-slider-val">
+                      {color.ev > 0 ? `+${color.ev}` : color.ev}
+                    </span>
                   </div>
                   <input
                     type="range"
@@ -1292,7 +1609,7 @@ export default function FilterStudio() {
                     max="1.5"
                     step="0.05"
                     value={color.ev || 0}
-                    onChange={e => setColor(c => ({ ...c, ev: +e.target.value }))}
+                    onChange={(e) => setColor((c) => ({ ...c, ev: +e.target.value }))}
                   />
                 </div>
 
@@ -1302,8 +1619,8 @@ export default function FilterStudio() {
                   </div>
                   <select
                     className="fs-select"
-                    value={color.flt || 'none'}
-                    onChange={e => setColor(c => ({ ...c, flt: e.target.value }))}
+                    value={color.flt || "none"}
+                    onChange={(e) => setColor((c) => ({ ...c, flt: e.target.value }))}
                   >
                     <option value="none">Gốc (Không lọc)</option>
                     <option value="trong">Trong trẻo (Hàn Quốc)</option>
@@ -1313,7 +1630,7 @@ export default function FilterStudio() {
                   </select>
                 </div>
 
-                {color.flt !== 'none' && (
+                {color.flt !== "none" && (
                   <div className="fs-slider-row">
                     <div className="fs-slider-header">
                       <span>Độ mạnh bộ lọc</span>
@@ -1325,7 +1642,7 @@ export default function FilterStudio() {
                       min="0"
                       max="100"
                       value={color.fltA}
-                      onChange={e => setColor(c => ({ ...c, fltA: +e.target.value }))}
+                      onChange={(e) => setColor((c) => ({ ...c, fltA: +e.target.value }))}
                     />
                   </div>
                 )}
@@ -1333,44 +1650,52 @@ export default function FilterStudio() {
             )}
 
             {/* TAB 6: MY FILTERS */}
-            {activeTab === 'myFilters' && (
+            {activeTab === "myFilters" && (
               <div className="fs-section">
                 <div className="fs-sec-title">
                   <span>Kho Bộ Lọc Đã Lưu ({savedList.length})</span>
                 </div>
 
                 {savedList.length === 0 ? (
-                  <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', textAlign: 'center', padding: '16px 0' }}>
+                  <div
+                    style={{
+                      fontSize: 12,
+                      color: "rgba(255,255,255,0.5)",
+                      textAlign: "center",
+                      padding: "16px 0",
+                    }}
+                  >
                     Chưa có bộ lọc nào được lưu. Hãy bấm "Lưu Bộ Lọc" ở góc phải trên!
                   </div>
                 ) : (
-                  savedList.map(f => (
+                  savedList.map((f) => (
                     <div
                       key={f.id}
-                      className={`fs-layer-card ${filterId === f.id ? 'selected' : ''}`}
+                      className={`fs-layer-card ${filterId === f.id ? "selected" : ""}`}
                       onClick={() => handleLoadSaved(f)}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <span style={{ fontSize: 24 }}>{f.icon || '✨'}</span>
+                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                        <span style={{ fontSize: 24 }}>{f.icon || "✨"}</span>
                         <div>
                           <div style={{ fontSize: 13, fontWeight: 700 }}>{f.name}</div>
-                          <div style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.5)' }}>
-                            {f.stickers?.length || 0} sticker · {f.status === 'published' ? 'Đã duyệt' : 'Cục bộ'}
+                          <div style={{ fontSize: 10.5, color: "rgba(255,255,255,0.5)" }}>
+                            {f.stickers?.length || 0} sticker ·{" "}
+                            {f.status === "published" ? "Đã duyệt" : "Cục bộ"}
                           </div>
                         </div>
                       </div>
 
-                      <div style={{ display: 'flex', gap: 4 }}>
+                      <div style={{ display: "flex", gap: 4 }}>
                         <button
                           type="button"
                           className="fs-del-btn"
                           title="Xóa bộ lọc"
-                          onClick={e => {
+                          onClick={(e) => {
                             e.stopPropagation();
                             if (confirm(`Bạn có chắc muốn xóa bộ lọc "${f.name}" không?`)) {
                               deleteCustomFilter(f.id);
                               setSavedList(getCustomFilters());
-                              showToast('Đã xóa bộ lọc');
+                              showToast("Đã xóa bộ lọc");
                             }
                           }}
                         >

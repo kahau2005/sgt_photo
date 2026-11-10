@@ -5,8 +5,8 @@
    3. Hợp nhất vòng lặp khuôn mặt trong Fragment Shader (giảm 75% số phép tính mỗi điểm ảnh).
    4. Kích hoạt Fast Tile Memory (preserveDrawingBuffer: false). */
 
-import { buildLipMesh } from './meshData.js';
-import { createFastBlur } from './fastBlur.js';
+import { buildLipMesh } from "./meshData.js";
+import { createFastBlur } from "./fastBlur.js";
 
 const MAX_FACES = 4;
 const ID3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
@@ -283,12 +283,16 @@ void main() {
 `;
 
 export function createBeautyEngine() {
-  let canvas = null, gl = null;
-  let progMain = null, progLip = null;
+  let canvas = null,
+    gl = null;
+  let progMain = null,
+    progLip = null;
   let blurPass = null;
-  let quadBuf = null, lipBuf = null;
+  let quadBuf = null,
+    lipBuf = null;
   let srcTex = null;
-  let cw = 0, ch = 0;
+  let cw = 0,
+    ch = 0;
 
   // Cached Uniform & Attribute Locations
   let locMain = null;
@@ -305,16 +309,16 @@ export function createBeautyEngine() {
   function init() {
     if (gl) return true;
     try {
-      canvas = document.createElement('canvas');
+      canvas = document.createElement("canvas");
       const glOpts = {
         alpha: false,
         depth: false,
         stencil: false,
         antialias: false,
         preserveDrawingBuffer: false,
-        powerPreference: 'high-performance',
+        powerPreference: "high-performance",
       };
-      gl = canvas.getContext('webgl', glOpts) || canvas.getContext('experimental-webgl', glOpts);
+      gl = canvas.getContext("webgl", glOpts) || canvas.getContext("experimental-webgl", glOpts);
       if (!gl) return false;
 
       blurPass = createFastBlur(gl);
@@ -324,7 +328,7 @@ export function createBeautyEngine() {
         gl.shaderSource(s, src);
         gl.compileShader(s);
         if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-          console.warn('BeautyCore shader compile error:', gl.getShaderInfoLog(s));
+          console.warn("BeautyCore shader compile error:", gl.getShaderInfoLog(s));
         }
         return s;
       }
@@ -340,48 +344,52 @@ export function createBeautyEngine() {
       gl.linkProgram(progLip);
 
       // Cache toàn bộ Uniform & Attribute Locations một lần duy nhất
-      const uM = name => gl.getUniformLocation(progMain, name);
-      const aPosM = gl.getAttribLocation(progMain, 'aPos');
+      const uM = (name) => gl.getUniformLocation(progMain, name);
+      const aPosM = gl.getAttribLocation(progMain, "aPos");
       locMain = {
         aPos: aPosM >= 0 ? aPosM : 0,
-        uSrc: uM('uSrc'),
-        uBlur: uM('uBlur'),
-        uSize: uM('uSize'),
-        uSm: uM('uSm'),
-        uBr: uM('uBr'),
-        uRo: uM('uRo'),
-        uGl: uM('uGl'),
-        uSlim: uM('uSlim'),
-        uEye: uM('uEye'),
-        uTone: uM('uTone'),
-        uToneP: uM('uToneP'),
-        uTemp: uM('uTemp'),
-        uCM: uM('uCM'),
-        uCO: uM('uCO'),
-        uFx: uM('uFx'),
-        uExp: uM('uExp'),
-        uFaceN: uM('uFaceN'),
-        uFaceAxis: uM('uFaceAxis'),
-        uFaceDim: uM('uFaceDim'),
-        uCheekL: uM('uCheekL'),
-        uCheekR: uM('uCheekR'),
-        uEyeL: uM('uEyeL'),
-        uEyeR: uM('uEyeR'),
+        uSrc: uM("uSrc"),
+        uBlur: uM("uBlur"),
+        uSize: uM("uSize"),
+        uSm: uM("uSm"),
+        uBr: uM("uBr"),
+        uRo: uM("uRo"),
+        uGl: uM("uGl"),
+        uSlim: uM("uSlim"),
+        uEye: uM("uEye"),
+        uTone: uM("uTone"),
+        uToneP: uM("uToneP"),
+        uTemp: uM("uTemp"),
+        uCM: uM("uCM"),
+        uCO: uM("uCO"),
+        uFx: uM("uFx"),
+        uExp: uM("uExp"),
+        uFaceN: uM("uFaceN"),
+        uFaceAxis: uM("uFaceAxis"),
+        uFaceDim: uM("uFaceDim"),
+        uCheekL: uM("uCheekL"),
+        uCheekR: uM("uCheekR"),
+        uEyeL: uM("uEyeL"),
+        uEyeR: uM("uEyeR"),
       };
 
-      const uL = name => gl.getUniformLocation(progLip, name);
+      const uL = (name) => gl.getUniformLocation(progLip, name);
       locLip = {
-        aPos: gl.getAttribLocation(progLip, 'aPos'),
-        aGrad: gl.getAttribLocation(progLip, 'aGrad'),
-        uSrc: uL('uSrc'),
-        uLipCol: uL('uLipCol'),
-        uLip: uL('uLip'),
-        uLipT: uL('uLipT'),
+        aPos: gl.getAttribLocation(progLip, "aPos"),
+        aGrad: gl.getAttribLocation(progLip, "aGrad"),
+        uSrc: uL("uSrc"),
+        uLipCol: uL("uLipCol"),
+        uLip: uL("uLip"),
+        uLipT: uL("uLipT"),
       };
 
       quadBuf = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
+        gl.STATIC_DRAW,
+      );
 
       lipBuf = gl.createBuffer();
       srcTex = gl.createTexture();
@@ -393,7 +401,7 @@ export function createBeautyEngine() {
 
       return true;
     } catch (e) {
-      console.warn('BeautyEngine init failed:', e);
+      console.warn("BeautyEngine init failed:", e);
       gl = null;
       return false;
     }
@@ -401,20 +409,25 @@ export function createBeautyEngine() {
 
   function resize(w, h) {
     if (cw === w && ch === h) return;
-    cw = w; ch = h;
-    canvas.width = w; canvas.height = h;
+    cw = w;
+    ch = h;
+    canvas.width = w;
+    canvas.height = h;
   }
 
   function render(o) {
     if (!o) return null;
     const el = o.el || o.source;
     if (!el) return null;
-    if (el.tagName === 'VIDEO' && (el.readyState < 2 || !el.videoWidth || !el.videoHeight)) return null;
-    if (el.tagName === 'IMG' && (!el.complete || !el.naturalWidth || !el.naturalHeight)) return null;
+    if (el.tagName === "VIDEO" && (el.readyState < 2 || !el.videoWidth || !el.videoHeight))
+      return null;
+    if (el.tagName === "IMG" && (!el.complete || !el.naturalWidth || !el.naturalHeight))
+      return null;
 
     try {
       if (!init()) return null;
-      const W = o.ow || o.w, H = o.oh || o.h;
+      const W = o.ow || o.w,
+        H = o.oh || o.h;
       if (!W || !H || W < 2 || H < 2) return null;
       resize(W, H);
 
@@ -424,7 +437,8 @@ export function createBeautyEngine() {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el);
 
       // 2. Chỉ chạy Fast Dual-Pass Blur khi có bật Làm mịn da (sm) hoặc Rạng rỡ (gl)
-      const sm = o.sm || 0, glVal = o.gl || 0;
+      const sm = o.sm || 0,
+        glVal = o.gl || 0;
       let texBlur = srcTex;
       if (sm > 0.001 || glVal > 0.001) {
         const blurRadius = Math.max(1.0, (W / 720) * (0.8 + sm * 0.8));
@@ -435,8 +449,10 @@ export function createBeautyEngine() {
       gl.viewport(0, 0, W, H);
       gl.useProgram(progMain);
 
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, srcTex);
-      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texBlur);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, srcTex);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, texBlur);
 
       const L = locMain;
       gl.uniform1i(L.uSrc, 0);
@@ -450,7 +466,8 @@ export function createBeautyEngine() {
       gl.uniform1f(L.uSlim, o.slim || 0);
       gl.uniform1f(L.uEye, o.eyes || 0);
 
-      const tone = o.tone || Z3, toneP = o.toneP || Z3;
+      const tone = o.tone || Z3,
+        toneP = o.toneP || Z3;
       gl.uniform3f(L.uTone, tone[0], tone[1], tone[2]);
       gl.uniform3f(L.uToneP, toneP[0], toneP[1], toneP[2]);
       gl.uniform1f(L.uTemp, o.temp || 0);
@@ -469,21 +486,31 @@ export function createBeautyEngine() {
           const f = rawFaces[i];
           const P = f.p || f.cur;
           if (!P || P.length < 468) continue;
-          const pt = k => {
+          const pt = (k) => {
             const q = P[k];
             if (!q) return { x: 0, y: 0 };
             return {
-              x: typeof q[0] === 'number' ? q[0] : (typeof q.x === 'number' ? q.x : 0),
-              y: typeof q[1] === 'number' ? q[1] : (typeof q.y === 'number' ? q.y : 0),
+              x: typeof q[0] === "number" ? q[0] : typeof q.x === "number" ? q.x : 0,
+              y: typeof q[1] === "number" ? q[1] : typeof q.y === "number" ? q.y : 0,
             };
           };
 
-          const p33 = pt(33), p263 = pt(263), p152 = pt(152), p454 = pt(454), p234 = pt(234);
-          const p425 = pt(425), p205 = pt(205), p362 = pt(362), p133 = pt(133);
+          const p33 = pt(33),
+            p263 = pt(263),
+            p152 = pt(152),
+            p454 = pt(454),
+            p234 = pt(234);
+          const p425 = pt(425),
+            p205 = pt(205),
+            p362 = pt(362),
+            p133 = pt(133);
 
-          const eyeMidX = (p33.x + p263.x) * 0.5 * W, eyeMidY = (p33.y + p263.y) * 0.5 * H;
-          const chinX = p152.x * W, chinY = p152.y * H;
-          const vdx = chinX - eyeMidX, vdy = chinY - eyeMidY;
+          const eyeMidX = (p33.x + p263.x) * 0.5 * W,
+            eyeMidY = (p33.y + p263.y) * 0.5 * H;
+          const chinX = p152.x * W,
+            chinY = p152.y * H;
+          const vdx = chinX - eyeMidX,
+            vdy = chinY - eyeMidY;
           const faceLen = Math.hypot(vdx, vdy) || 1;
           const baseIdx = i * 4;
 
@@ -492,7 +519,7 @@ export function createBeautyEngine() {
           faceAxis[baseIdx + 2] = vdx / faceLen;
           faceAxis[baseIdx + 3] = vdy / faceLen;
 
-          const fw = Math.hypot((p454.x - p234.x) * W, (p454.y - p234.y) * H) || (W * 0.3);
+          const fw = Math.hypot((p454.x - p234.x) * W, (p454.y - p234.y) * H) || W * 0.3;
           faceDim[baseIdx] = faceLen;
           faceDim[baseIdx + 1] = fw;
 
@@ -571,7 +598,7 @@ export function createBeautyEngine() {
 
       return canvas;
     } catch (err) {
-      console.warn('BeautyEngine render error:', err);
+      console.warn("BeautyEngine render error:", err);
       return null;
     }
   }

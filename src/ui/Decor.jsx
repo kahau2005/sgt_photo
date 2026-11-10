@@ -1,5 +1,5 @@
 /* Trang trí: nền hero (vivid gradient mesh + lớp hạt nhung + sticker nhiếp ảnh), băng chữ chạy kính lỏng */
-import PhotoStickers from './PhotoStickers.jsx';
+import PhotoStickers from "./PhotoStickers.jsx";
 
 export function HeroBg() {
   return (
@@ -24,10 +24,17 @@ export function HeroBg() {
 
 /** Băng chữ chạy ngang vô tận (dạng Liquid Glass ribbon) */
 export function Marquee({ items }) {
-  const row = items.map((t, i) => <span key={i} className={i % 3 === 1 ? 'o' : undefined}>{t}</span>);
+  const row = items.map((t, i) => (
+    <span key={i} className={i % 3 === 1 ? "o" : undefined}>
+      {t}
+    </span>
+  ));
   return (
     <div className="marquee" aria-hidden="true">
-      <div className="mq-track"><div className="mq-row">{row}</div><div className="mq-row">{row}</div></div>
+      <div className="mq-track">
+        <div className="mq-row">{row}</div>
+        <div className="mq-row">{row}</div>
+      </div>
     </div>
   );
 }
