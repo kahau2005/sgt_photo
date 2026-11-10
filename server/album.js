@@ -5,6 +5,7 @@
    - Ảnh lớn (> 8 MB hoặc > maxDim) tự động được thu nhỏ trước khi tải lên để không vượt giới hạn 10 MB của gói Cloudinary.
    - Video lớn (> 20 MB) tự động tải lên theo từng phần (Chunked Upload 20 MB).
    - Giữ tương thích ngược với các bản ghi cũ lưu trong Odoo filestore (/media/odoo/...). */
+import { createVideoPoster } from "./videoPoster.js";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -528,10 +529,9 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
       ? vidPlayUrl || `/media/odoo/video/${m.id}?v=${stamp(m.write_date)}`
       : rawCldUrl || imgUrl("media", m.id, "image", m.write_date);
     const thumb = vid
-      ? m.cloudinary_thumb_url ||
-      (rawCldUrl
-        ? cldTransform(rawCldUrl, "so_auto,c_limit,w_800,h_800,f_jpg,q_auto", "jpg")
-        : null)
+      ? (rawCldUrl
+        ? cldTransform(rawCldUrl, "so_0,c_limit,w_800,h_800,f_jpg,q_auto", "jpg")
+        : `/media/odoo/video/${m.id}/poster?v=${stamp(m.write_date)}`)
       : m.cloudinary_thumb_url ||
       (rawCldUrl
         ? cldTransform(rawCldUrl, "c_limit,w_800,h_800,f_auto,q_auto")
@@ -713,6 +713,24 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
     } finally {
       prefetching = false;
     }
+  }
+
+  /* Limit legacy decoding to one job, share concurrent requests, cache by actual revision. */
+  const posters = new Map();
+  let posterQueue = Promise.resolve();
+  async function videoPoster(id) {
+    const s = await get();
+    const m = s.media.find((x) => x.id === id && x.media_type === "video");
+    if (!m || m.cloudinary_url) return null;
+    const file = join(cacheDir, `video-${id}-poster-${stamp(m.write_date)}.jpg`);
+    if (existsSync(file)) return file;
+    if (!posters.has(file)) {
+      const job = posterQueue.then(() => createVideoPoster({ odoo, id, file })).then(() => file);
+      posterQueue = job.catch(() => {});
+      posters.set(file, job);
+      job.finally(() => posters.delete(file)).catch(() => {});
+    }
+    return posters.get(file);
   }
 
   /* ---------- video cũ trong Odoo: chuyển tiếp (hoặc redirect nếu có cloudinary_url) ---------- */
@@ -1434,6 +1452,7 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
     image,
     video,
     videoData,
+    videoPoster,
     createEvent,
     setCover,
     addMedia,

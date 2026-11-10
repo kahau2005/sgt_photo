@@ -34,41 +34,24 @@ const fmtDur = (s) =>
     ? Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0")
     : "";
 
-/** Khung hình đầu của video (ưu tiên poster từ Cloudinary nếu có): chỉ tải khi ô sắp hiện trên màn hình; onMeta(video) khi biết kích thước / thời lượng */
-function VideoFrame({ src, poster, style, onMeta }) {
-  const ref = useRef(null);
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || !("IntersectionObserver" in window)) {
-      setOn(true);
-      return undefined;
-    }
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (e.isIntersecting) {
-          setOn(true);
-          io.disconnect();
-        }
-      },
-      { rootMargin: "400px" },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
+/** Thumbnail JPEG: không tải video gốc chỉ để dựng một ô trong lưới. */
+function VideoFrame({ poster, style, onMeta }) {
+  const [failed, setFailed] = useState(false);
+  if (!poster || failed) return <div style={{ ...style, minHeight: 180 }} />;
   return (
-    <video
-      ref={ref}
-      src={on ? src + "#t=0.1" : undefined}
-      poster={poster || undefined}
-      preload="metadata"
-      muted
-      playsInline
-      disablePictureInPicture
-      tabIndex={-1}
-      aria-hidden="true"
+    <img
+      src={poster}
+      alt=""
+      loading="lazy"
+      decoding="async"
       style={style}
-      onLoadedMetadata={(e) => onMeta(e.currentTarget)}
+      onError={() => setFailed(true)}
+      onLoad={(e) =>
+        onMeta({
+          videoWidth: e.currentTarget.naturalWidth,
+          videoHeight: e.currentTarget.naturalHeight,
+        })
+      }
     />
   );
 }
@@ -91,7 +74,6 @@ function Tile({ p, i, onOpen }) {
     >
       {vid ? (
         <VideoFrame
-          src={p.src}
           poster={p.thumb}
           style={style}
           onMeta={(v) =>
@@ -277,11 +259,7 @@ export default function EventPage() {
       if (!user) return false;
       const uploaderId = p.uploaderId;
       if (uploaderId && user.uid && uploaderId === user.uid) return true;
-      if (
-        p.name &&
-        user.name &&
-        p.name.trim().toLowerCase() === user.name.trim().toLowerCase()
-      )
+      if (p.name && user.name && p.name.trim().toLowerCase() === user.name.trim().toLowerCase())
         return true;
       return false;
     },
@@ -465,7 +443,7 @@ export default function EventPage() {
                     onClick={openGroup}
                   >
                     <img
-                      src={g.src}
+                      src={g.thumb || g.src}
                       alt={"Ảnh tập thể " + ev.name}
                       decoding="async"
                       style={g.w && g.h ? { aspectRatio: g.w + " / " + g.h } : undefined}
