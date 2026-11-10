@@ -40,6 +40,17 @@ export default function ReelSection({
     loadReels();
   }, [loadReels, user]);
 
+  // Khóa cuộn trang khi bảng bình luận đang mở
+  useEffect(() => {
+    if (activeCommentReel) {
+      const prev = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      return () => {
+        document.body.style.overflow = prev;
+      };
+    }
+  }, [activeCommentReel]);
+
   // Nếu có ảnh chụp từ photo booth chuyển sang -> tự động mở modal tạo Reel
   useEffect(() => {
     if (createReelPhoto) {
@@ -379,10 +390,13 @@ export default function ReelSection({
         <div
           className="tinder-comment-overlay"
           onClick={() => setActiveCommentReel(null)}
+          onTouchMove={(e) => e.stopPropagation()}
         >
           <div
             className="tinder-comment-sheet"
             onClick={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+            onTouchMove={(e) => e.stopPropagation()}
           >
             <div className="tinder-comment-hd">
               <h3>
@@ -440,7 +454,6 @@ export default function ReelSection({
                       openLogin();
                     }
                   }}
-                  autoFocus
                 />
                 <button
                   type="submit"

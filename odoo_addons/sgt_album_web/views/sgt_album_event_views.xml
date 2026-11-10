@@ -256,4 +256,69 @@
             <p>Các bộ lọc tạo và bấm <b>Upload Filter</b> từ trang <b>Filter Studio (/filter)</b> sẽ tự động lưu tại đây (kèm sticker PNG trên Cloudinary) và hiển thị trong Photo Booth.</p>
         </field>
     </record>
+
+    <!-- Views cho Bảng tin Reel & Khoảnh khắc -->
+    <record id="sgt_album_reel_view_list" model="ir.ui.view">
+        <field name="name">sgt.album.reel.list</field>
+        <field name="model">sgt.album.event.item</field>
+        <field name="arch" type="xml">
+            <list string="Bảng tin Reel &amp; Khoảnh khắc">
+                <field name="poster_url" widget="image_url" string="Ảnh bìa"/>
+                <field name="name" string="Tiêu đề &amp; Tác giả"/>
+                <field name="organizer" string="Mã bài đăng"/>
+                <field name="create_date" string="Thời gian đăng"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="sgt_album_reel_view_form" model="ir.ui.view">
+        <field name="name">sgt.album.reel.form</field>
+        <field name="model">sgt.album.event.item</field>
+        <field name="arch" type="xml">
+            <form string="Chi tiết bài viết Reel">
+                <sheet>
+                    <field name="poster_url" invisible="1"/>
+                    <div class="oe_title">
+                        <label for="name" string="Tiêu đề &amp; Tác giả"/>
+                        <h1>
+                            <field name="name" placeholder="🎬 [Tác giả] Tiêu đề bài viết"/>
+                        </h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="organizer" string="Mã Reel"/>
+                            <field name="event_id" string="Kho lưu trữ"/>
+                        </group>
+                        <group>
+                            <field name="poster_url" widget="url" string="Link ảnh bìa"/>
+                            <field name="create_date" string="Ngày tạo" readonly="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Dữ liệu bài viết (JSON: Caption, Likes, Comments)" name="data">
+                            <field name="description" string="Nội dung chi tiết" placeholder="{ ... }"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_sgt_album_reel" model="ir.actions.act_window">
+        <field name="name">Bảng tin Reel (Reels Feed)</field>
+        <field name="res_model">sgt.album.event.item</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('event_id.slug', '=', 'sgt-reels-feed-store')]</field>
+        <field name="context">{'active_test': False}</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('sgt_album_reel_view_list')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('sgt_album_reel_view_form')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Chưa có bài viết Reel nào</p>
+            <p>Các bài viết Reel được đăng từ trang chủ web (mục <b>Bảng tin Reel</b>) sẽ tự động lưu và quản lý tại đây.</p>
+        </field>
+    </record>
+
+    <menuitem id="menu_sgt_album_reel" name="Reels Feed" parent="menu_sgt_album_web_root"
+              action="action_sgt_album_reel" sequence="22"/>
 </odoo>

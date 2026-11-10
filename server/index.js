@@ -644,8 +644,25 @@ function reelOut(r, currentUserLogin) {
 app.get(
   "/api/reels",
   route(async (req, res) => {
-    db.reels ||= [];
-    const list = db.reels.map((r) => reelOut(r, req.user?.login));
+    let odooReels = [];
+    try {
+      odooReels = await album.getReels(req.query.fresh === "1");
+    } catch (e) {
+      console.warn("[reel] lỗi lấy reels từ Odoo:", e.message);
+    }
+    // Nếu Odoo chưa có bài nào nhưng db.reels cục bộ có bài cũ -> tự động đồng bộ lên Odoo
+    if (db.reels && db.reels.length && (!odooReels || !odooReels.length)) {
+      try {
+        for (const r of db.reels) {
+          await album.saveReel(r, r.author);
+        }
+        odooReels = await album.getReels(true);
+      } catch (e) {
+        console.warn("[reel] lỗi đồng bộ reels sang Odoo:", e.message);
+      }
+    }
+    const sourceList = odooReels && odooReels.length ? odooReels : db.reels || [];
+    const list = sourceList.map((r) => reelOut(r, req.user?.login));
     res.json({ reels: list });
   }),
 );
@@ -703,11 +720,18 @@ app.post(
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
+    let saved = newReel;
+    try {
+      saved = await album.saveReel(newReel, req.user);
+      console.log(`[reel] Đã lưu Reel #${saved.id} vào Odoo #${saved.odooId}`);
+    } catch (e) {
+      console.warn("[reel] Chưa lưu được vào Odoo, lưu tạm bộ nhớ cục bộ:", e.message);
+    }
     db.reels ||= [];
-    db.reels.unshift(newReel);
+    db.reels.unshift(saved);
     save();
-    console.log(`[reel] ${req.user.login} đã đăng Reel mới #${newReel.id}`);
-    res.json({ ok: true, reel: reelOut(newReel, req.user.login) });
+    console.log(`[reel] ${req.user.login} đã đăng Reel mới #${saved.id}`);
+    res.json({ ok: true, reel: reelOut(saved, req.user.login) });
   }),
 );
 
@@ -716,8 +740,15 @@ app.post(
   needUser,
   route(async (req, res) => {
     const id = req.params.id;
-    db.reels ||= [];
-    const reel = db.reels.find((r) => r.id === id);
+    let list = [];
+    try {
+      list = await album.getReels();
+    } catch (e) {}
+    let reel = list.find((r) => r.id === id);
+    if (!reel) {
+      db.reels ||= [];
+      reel = db.reels.find((r) => r.id === id);
+    }
     if (!reel) return fail(res, 404, "Không tìm thấy bài viết Reel này.");
     reel.likes = Array.isArray(reel.likes) ? reel.likes : [];
     const idx = reel.likes.indexOf(req.user.login);
@@ -730,6 +761,15 @@ app.post(
       isLiked = true;
     }
     reel.updatedAt = new Date().toISOString();
+    try {
+      await album.saveReel(reel, reel.author);
+    } catch (e) {
+      console.warn("[reel] Lỗi cập nhật like lên Odoo:", e.message);
+    }
+    db.reels ||= [];
+    const localIdx = db.reels.findIndex((r) => r.id === id);
+    if (localIdx >= 0) db.reels[localIdx] = reel;
+    else db.reels.unshift(reel);
     save();
     res.json({ ok: true, isLiked, likeCount: reel.likes.length });
   }),
@@ -743,8 +783,15 @@ app.post(
     const text = norm(req.body?.text || "");
     if (!text) return fail(res, 422, "Nội dung bình luận không được để trống.");
     if (text.length > 500) return fail(res, 422, "Bình luận tối đa 500 ký tự.");
-    db.reels ||= [];
-    const reel = db.reels.find((r) => r.id === id);
+    let list = [];
+    try {
+      list = await album.getReels();
+    } catch (e) {}
+    let reel = list.find((r) => r.id === id);
+    if (!reel) {
+      db.reels ||= [];
+      reel = db.reels.find((r) => r.id === id);
+    }
     if (!reel) return fail(res, 404, "Không tìm thấy bài viết Reel này.");
     reel.comments = Array.isArray(reel.comments) ? reel.comments : [];
     const newComment = {
@@ -759,6 +806,15 @@ app.post(
     };
     reel.comments.push(newComment);
     reel.updatedAt = new Date().toISOString();
+    try {
+      await album.saveReel(reel, reel.author);
+    } catch (e) {
+      console.warn("[reel] Lỗi cập nhật bình luận lên Odoo:", e.message);
+    }
+    db.reels ||= [];
+    const localIdx = db.reels.findIndex((r) => r.id === id);
+    if (localIdx >= 0) db.reels[localIdx] = reel;
+    else db.reels.unshift(reel);
     save();
     res.json({ ok: true, comment: newComment, comments: reel.comments });
   }),
@@ -769,10 +825,16 @@ app.delete(
   needUser,
   route(async (req, res) => {
     const id = req.params.id;
-    db.reels ||= [];
-    const idx = db.reels.findIndex((r) => r.id === id);
-    if (idx < 0) return fail(res, 404, "Không tìm thấy bài viết Reel này.");
-    const reel = db.reels[idx];
+    let list = [];
+    try {
+      list = await album.getReels();
+    } catch (e) {}
+    let reel = list.find((r) => r.id === id);
+    if (!reel) {
+      db.reels ||= [];
+      reel = db.reels.find((r) => r.id === id);
+    }
+    if (!reel) return fail(res, 404, "Không tìm thấy bài viết Reel này.");
     const isOwner =
       (reel.author?.login && reel.author.login === req.user.login) ||
       (reel.author?.uid && reel.author.uid === req.user.uid);
@@ -784,7 +846,15 @@ app.delete(
         "Bạn không có quyền xoá bài viết này (chỉ người đăng và quản trị viên mới có quyền xoá).",
       );
     }
-    db.reels.splice(idx, 1);
+    try {
+      await album.deleteReel(id);
+      console.log(`[reel] Đã xoá Reel #${id} khỏi Odoo`);
+    } catch (e) {
+      console.warn("[reel] Lỗi xoá Reel trên Odoo:", e.message);
+    }
+    db.reels ||= [];
+    const idx = db.reels.findIndex((r) => r.id === id);
+    if (idx >= 0) db.reels.splice(idx, 1);
     save();
     console.log(`[reel] ${req.user.login} đã xoá Reel #${id}`);
     res.json({ ok: true });
