@@ -56,12 +56,9 @@ function h(t) {
   return t;
 }
 function u(e) {
-  t.setTimeout(
-    () => {
-      throw e;
-    },
-    0,
-  );
+  t.setTimeout(() => {
+    throw e;
+  }, 0);
 }
 var l,
   f = e(610401301, !1),
@@ -1663,18 +1660,12 @@ function Ir(t, e) {
 function Fr(t, e, n, r, i) {
   gr(t, n, Xr(e, r), i);
 }
-const Mr = Ir(
-    function (t, e, n, r, i) {
-      return 2 === t.h && (Yn(t, gn(e, r, n), i), !0);
-    },
-    Fr,
-  ),
-  Pr = Ir(
-    function (t, e, n, r, i) {
-      return 2 === t.h && (Yn(t, gn(e, r, n), i), !0);
-    },
-    Fr,
-  );
+const Mr = Ir(function (t, e, n, r, i) {
+    return 2 === t.h && (Yn(t, gn(e, r, n), i), !0);
+  }, Fr),
+  Pr = Ir(function (t, e, n, r, i) {
+    return 2 === t.h && (Yn(t, gn(e, r, n), i), !0);
+  }, Fr);
 var Cr = Symbol(),
   Or = Symbol(),
   Nr = Symbol(),
@@ -2166,14 +2157,11 @@ var pi = ei(
       }
     },
   ),
-  Ii = Ir(
-    function (t, e, n, r, i, s) {
-      if (2 !== t.h) return !1;
-      let o = 0 | e[Q];
-      return (dn(e, o, s, n, pt(o)), Yn(t, (e = gn(e, r, n)), i), !0);
-    },
-    ui,
-  ),
+  Ii = Ir(function (t, e, n, r, i, s) {
+    if (2 !== t.h) return !1;
+    let o = 0 | e[Q];
+    return (dn(e, o, s, n, pt(o)), Yn(t, (e = gn(e, r, n)), i), !0);
+  }, ui),
   Fi = ei(
     function (t, e, n) {
       return 2 === t.h && (ri(e, n, $n(t)), !0);
