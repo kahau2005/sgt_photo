@@ -111,10 +111,16 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
       .digest("hex");
   }
 
-  /** Tải Buffer ảnh / video lên Cloudinary (tự nén ảnh lớn và cắt chunk 20 MB cho video lớn) */
+  /** Tải Buffer ảnh / video lên Cloudinary (tự nén ảnh lớn và cắt chunk 20 MB cho video lớn; giữ kênh trong suốt alpha cho sticker PNG) */
   async function uploadToCloudinary(
     buf,
-    { filename = "file", resourceType = "image", subfolder = "", maxDim = 2560 } = {},
+    {
+      filename = "file",
+      resourceType = "image",
+      subfolder = "",
+      maxDim = 2560,
+      preserveAlpha = false,
+    } = {},
   ) {
     const cfg = await getCloudinaryConfig();
     let data = buf;
@@ -125,12 +131,16 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
         const needResize =
           (meta.width && meta.width > maxDim) || (meta.height && meta.height > maxDim);
         const tooHeavy = data.length > IMG_MAX_BYTES;
+        const keepAlpha = preserveAlpha || subfolder === "stickers";
         if (needResize || tooHeavy) {
-          data = await sharp(data)
+          const pipeline = sharp(data)
             .rotate()
-            .resize({ width: maxDim, height: maxDim, fit: "inside", withoutEnlargement: true })
-            .jpeg({ quality: tooHeavy ? 82 : 88, mozjpeg: true })
-            .toBuffer();
+            .resize({ width: maxDim, height: maxDim, fit: "inside", withoutEnlargement: true });
+          data = await (
+            keepAlpha
+              ? pipeline.png({ compressionLevel: 8 })
+              : pipeline.jpeg({ quality: tooHeavy ? 82 : 88, mozjpeg: true })
+          ).toBuffer();
         }
       } catch (e) {
         /* giữ nguyên nếu sharp không đọc được */
@@ -254,6 +264,34 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
     };
   }
 
+  /** Xoá một tài nguyên trên Cloudinary theo public_id (dùng khi xoá filter chứa sticker PNG) */
+  async function destroyFromCloudinary(publicId, resourceType = "image") {
+    if (!publicId) return false;
+    try {
+      const cfg = await getCloudinaryConfig();
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      const signature = signCloudinary({ public_id: publicId, timestamp }, cfg.api_secret);
+      const form = new FormData();
+      form.append("api_key", cfg.api_key);
+      form.append("public_id", publicId);
+      form.append("timestamp", timestamp);
+      form.append("signature", signature);
+      const r = await fetch(
+        `https://api.cloudinary.com/v1_1/${cfg.cloud_name}/${resourceType}/destroy`,
+        {
+          method: "POST",
+          body: form,
+          signal: AbortSignal.timeout(30000),
+        },
+      );
+      const json = await r.json().catch(() => ({}));
+      return json.result === "ok";
+    } catch (e) {
+      log("[cloudinary] lỗi xoá asset " + publicId + ": " + e.message);
+      return false;
+    }
+  }
+
   /* ---------- ảnh nhanh của toàn bộ album (không kèm dữ liệu ảnh) ---------- */
   async function load() {
     const ctx = { bin_size: true, active_test: true };
@@ -334,6 +372,9 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
       ]);
     }
 
+    events = events.filter(
+      (e) => e.slug !== "sgt-ar-filters-store" && e.slug !== "__sgt_ar_filters_store__",
+    );
     const ids = events.map((e) => e.id);
     const itemFields = hasCloudinaryFields
       ? [
@@ -871,6 +912,271 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
     await get(true);
   }
 
+  /* ---------- Quản lý AR Filter / Hiệu ứng lưu trong Odoo & Sticker PNG trên Cloudinary ---------- */
+  const FILTER_STORE_SLUG = "sgt-ar-filters-store";
+  let filtersCache = null,
+    filtersAt = 0;
+
+  /** Tải một ảnh sticker PNG/WebP lên Cloudinary (giữ nền trong suốt) */
+  async function uploadSticker(buf, filename = "sticker.png") {
+    return uploadToCloudinary(buf, {
+      filename,
+      resourceType: "image",
+      subfolder: "stickers",
+      maxDim: 512,
+      preserveAlpha: true,
+    });
+  }
+
+  /** Đảm bảo mọi sticker có ảnh data:image/... trong bộ lọc đều được đẩy lên Cloudinary */
+  async function uploadFilterStickersToCloudinary(stickers) {
+    if (!Array.isArray(stickers)) return [];
+    const out = [];
+    for (const rawStk of stickers) {
+      if (!rawStk || typeof rawStk !== "object") continue;
+      const stk = { ...rawStk };
+      const u = String(stk.url || stk.src || "");
+      if (u.startsWith("data:image/")) {
+        const comma = u.indexOf(",");
+        if (comma > 0) {
+          const header = u.slice(0, comma).toLowerCase();
+          const b64 = u.slice(comma + 1);
+          const ext = header.includes("webp") ? "webp" : "png";
+          const buf = Buffer.from(b64, "base64");
+          const fname = `${stk.id || "stk-" + Date.now()}.${ext}`;
+          const info = await uploadSticker(buf, fname);
+          stk.url = info.url;
+          if (stk.src) stk.src = info.url;
+          stk.public_id = info.public_id;
+          stk.width = info.width;
+          stk.height = info.height;
+        }
+      }
+      out.push(stk);
+    }
+    return out;
+  }
+
+  /** Đọc kho dự phòng lưu trong bản ghi ẩn của sgt.album.event (dùng khi chưa restart Odoo container để nạp model sgt.album.filter) */
+  async function readFallbackFiltersStore() {
+    const rows = await odoo.call(
+      "sgt.album.event",
+      "search_read",
+      [[["slug", "=", FILTER_STORE_SLUG]]],
+      {
+        fields: ["id", "description"],
+        limit: 1,
+        context: { active_test: false },
+      },
+    );
+    if (!rows.length) return { storeId: 0, list: [] };
+    let list = [];
+    try {
+      const parsed = JSON.parse(rows[0].description || "[]");
+      if (Array.isArray(parsed)) list = parsed;
+    } catch (e) {
+      /* bỏ qua */
+    }
+    return { storeId: rows[0].id, list };
+  }
+
+  async function writeFallbackFiltersStore(storeId, list) {
+    const jsonStr = JSON.stringify(list);
+    if (storeId) {
+      await odoo.call(
+        "sgt.album.event",
+        "write",
+        [[storeId], { description: jsonStr, active: false }],
+        { context: { active_test: false } },
+      );
+    } else {
+      await odoo.call(
+        "sgt.album.event",
+        "create",
+        [
+          {
+            name: "[System] AR Filters Store",
+            slug: FILTER_STORE_SLUG,
+            date_start: "2000-01-01",
+            active: false,
+            description: jsonStr,
+          },
+        ],
+        { context: { active_test: false } },
+      );
+    }
+  }
+
+  /** Lấy danh sách toàn bộ AR Filter từ Odoo */
+  async function getFilters(fresh = false) {
+    if (!fresh && filtersCache && Date.now() - filtersAt < 1500) return filtersCache;
+    let list = [];
+    try {
+      const rows = await odoo.call("sgt.album.filter", "search_read", [[["active", "=", true]]], {
+        fields: [
+          "id",
+          "name",
+          "code",
+          "icon",
+          "author_name",
+          "config_json",
+          "write_date",
+          "create_date",
+        ],
+        order: "sequence, id desc",
+      });
+      list = rows.map((r) => {
+        let cfg = {};
+        try {
+          cfg = JSON.parse(r.config_json || "{}");
+        } catch (e) {
+          /* bỏ qua */
+        }
+        return {
+          ...cfg,
+          id: r.code || cfg.id || "filter_" + r.id,
+          odooId: r.id,
+          name: r.name || cfg.name || "Bộ lọc SGT",
+          icon: r.icon || cfg.icon || "✨",
+          author: r.author_name || cfg.author || "",
+          status: "odoo",
+          updatedAt: r.write_date || r.create_date || cfg.updatedAt,
+        };
+      });
+    } catch (e) {
+      /* Nếu model sgt.album.filter chưa được nạp trên máy chủ Odoo từ xa → đọc từ kho lưu trữ Odoo dự phòng */
+      const fb = await readFallbackFiltersStore();
+      list = fb.list.map((f) => ({ ...f, status: "odoo" }));
+    }
+    filtersCache = list;
+    filtersAt = Date.now();
+    return list;
+  }
+
+  /** Lưu hoặc cập nhật một AR Filter vào Odoo (tự động đẩy các sticker PNG lên Cloudinary) */
+  async function saveFilter(rawFilter, user = null) {
+    const code = String(rawFilter.id || "filter_" + Date.now().toString(36))
+      .trim()
+      .slice(0, 80);
+    const name =
+      String(rawFilter.name || "Bộ lọc SGT")
+        .trim()
+        .slice(0, 120) || "Bộ lọc SGT";
+    const icon =
+      String(rawFilter.icon || "✨")
+        .trim()
+        .slice(0, 32) || "✨";
+    const author =
+      (user && user.name) ||
+      String(rawFilter.author || "")
+        .trim()
+        .slice(0, 80) ||
+      "Saigon Trade";
+
+    const uploadedStickers = await uploadFilterStickersToCloudinary(rawFilter.stickers || []);
+    const cleanFilter = {
+      id: code,
+      name,
+      icon,
+      author,
+      stickers: uploadedStickers,
+      beauty: rawFilter.beauty || {},
+      look: rawFilter.look || {},
+      color: rawFilter.color || {},
+      status: "odoo",
+      updatedAt: new Date().toISOString(),
+    };
+    const configJson = JSON.stringify(cleanFilter);
+
+    try {
+      const existing = await odoo.call("sgt.album.filter", "search_read", [[["code", "=", code]]], {
+        fields: ["id"],
+        limit: 1,
+        context: { active_test: false },
+      });
+      const vals = {
+        name,
+        code,
+        icon,
+        author_name: author,
+        config_json: configJson,
+        active: true,
+      };
+      if (user && user.uid) vals.uploaded_by = user.uid;
+      if (existing.length) {
+        await odoo.call("sgt.album.filter", "write", [[existing[0].id], vals], {
+          context: { skip_cloudinary_intercept: true },
+        });
+        cleanFilter.odooId = existing[0].id;
+      } else {
+        const newId = await odoo.call("sgt.album.filter", "create", [vals], {
+          context: { skip_cloudinary_intercept: true },
+        });
+        cleanFilter.odooId = newId;
+      }
+    } catch (e) {
+      /* Fallback lưu vào Odoo qua bản ghi ẩn nếu sgt.album.filter chưa nạp trong Python memory */
+      const fb = await readFallbackFiltersStore();
+      const idx = fb.list.findIndex((f) => f.id === code);
+      if (idx >= 0) fb.list[idx] = cleanFilter;
+      else fb.list.unshift(cleanFilter);
+      await writeFallbackFiltersStore(fb.storeId, fb.list);
+    }
+
+    filtersCache = null;
+    return cleanFilter;
+  }
+
+  /** Xoá một AR Filter khỏi Odoo và xoá các sticker PNG tương ứng trên Cloudinary */
+  async function deleteFilter(code) {
+    const cleanCode = String(code || "").trim();
+    if (!cleanCode) return false;
+    const publicIds = new Set();
+
+    try {
+      const existing = await odoo.call(
+        "sgt.album.filter",
+        "search_read",
+        [[["code", "=", cleanCode]]],
+        {
+          fields: ["id", "config_json"],
+          context: { active_test: false },
+        },
+      );
+      for (const r of existing) {
+        try {
+          const cfg = JSON.parse(r.config_json || "{}");
+          for (const stk of cfg.stickers || []) {
+            if (stk && stk.public_id) publicIds.add(stk.public_id);
+          }
+        } catch (e) {
+          /* bỏ qua */
+        }
+      }
+      if (existing.length) {
+        await odoo.call("sgt.album.filter", "unlink", [existing.map((r) => r.id)]);
+      }
+    } catch (e) {
+      const fb = await readFallbackFiltersStore();
+      const target = fb.list.find((f) => f.id === cleanCode);
+      if (target && Array.isArray(target.stickers)) {
+        for (const stk of target.stickers) {
+          if (stk && stk.public_id) publicIds.add(stk.public_id);
+        }
+      }
+      const nextList = fb.list.filter((f) => f.id !== cleanCode);
+      if (nextList.length !== fb.list.length) {
+        await writeFallbackFiltersStore(fb.storeId, nextList);
+      }
+    }
+
+    for (const pid of publicIds) {
+      await destroyFromCloudinary(pid, "image");
+    }
+    filtersCache = null;
+    return true;
+  }
+
   return {
     get,
     eventOut,
@@ -885,5 +1191,9 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
     removeMedia,
     removeEvent,
     uploadToCloudinary,
+    uploadSticker,
+    getFilters,
+    saveFilter,
+    deleteFilter,
   };
 }

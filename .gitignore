@@ -14,7 +14,6 @@ dist-ssr/
 .env.*.local
 !.env.example
 
-# Runtime server data & demo media (dữ liệu + ảnh tạo khi chạy server)
 server/data/
 server/media/
 server/uploads/
@@ -56,7 +55,44 @@ pnpm-debug.log*
 *.swp
 *.swo
 
-# Temporary & cache
 .cache/
 .temp/
 tmp/
+
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyd
+*.so
+*.egg
+*.egg-info/
+.installed.cfg
+MANIFEST
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.venv/
+venv/
+env/
+.coverage
+.coverage.*
+coverage/
+htmlcov/
+.nyc_output/
+
+*.tsbuildinfo
+*.log
+npm-debug.log*
+
+*.orig
+*.rej
+*.bak
+*.patch
+
+.vercel/
+
+# Mọi biến thể .env (giữ lại file mẫu)
+.env.*
+!.env.example

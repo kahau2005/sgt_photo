@@ -13,6 +13,8 @@
               action="action_sgt_album_event" sequence="10"/>
     <menuitem id="menu_sgt_album_media" name="Photos &amp; Videos" parent="menu_sgt_album_web_root"
               action="action_sgt_album_gallery" sequence="20"/>
+    <menuitem id="menu_sgt_album_filter" name="AR Filters" parent="menu_sgt_album_web_root"
+              action="action_sgt_album_filter" sequence="25"/>
     <menuitem id="menu_sgt_album_config" name="Configuration" parent="menu_sgt_album_web_root"
               groups="group_sgt_album_web_admin" sequence="90"/>
     <menuitem id="menu_sgt_album_cloudinary_config" name="Cloudinary Settings" parent="menu_sgt_album_config"

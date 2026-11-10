@@ -189,7 +189,7 @@ const route = (fn) => (req, res, next) =>
 
 const app = express();
 app.disable("x-powered-by");
-app.use(express.json({ limit: "64kb" }));
+app.use(express.json({ limit: "12mb" }));
 app.use((req, res, next) => {
   req.user = sessionUser(req);
   next();
@@ -525,6 +525,75 @@ app.delete(
       s = await album.get();
     if (!s.media.some((m) => m.id === id)) return fail(res, 404, "Không tìm thấy ảnh này.");
     await album.removeMedia(id);
+    res.json({ ok: true });
+  }),
+);
+
+/* ---------- AR Filters & Sticker PNG (lưu cấu hình Filter vào Odoo, lưu ảnh PNG Sticker vào Cloudinary) ---------- */
+const stickerUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 8 * 1024 * 1024, files: 1, fields: 4 },
+  fileFilter: (req, file, cb) => cb(null, !!PHOTO_TYPES[baseType(file.mimetype)]),
+}).single("sticker");
+
+app.get(
+  "/api/filters",
+  route(async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const filters = await album.getFilters(req.query.fresh === "1");
+    res.json({ ok: true, filters });
+  }),
+);
+
+app.post(
+  "/api/filters/sticker",
+  receive(stickerUpload, "Ảnh sticker lớn quá 8 MB.", async (req, res) => {
+    const f = req.file;
+    if (!f || kindOf(f.buffer) !== "photo")
+      return fail(res, 422, "Hãy chọn ảnh sticker định dạng PNG, WebP hoặc JPG.");
+    const ext = baseType(f.mimetype) === "image/webp" ? "webp" : "png";
+    const safe = slug(f.originalname.replace(/\.[^.]+$/, "")) || "sticker";
+    const info = await album.uploadSticker(f.buffer, `${safe}-${Date.now().toString(36)}.${ext}`);
+    res.json({
+      ok: true,
+      url: info.url,
+      public_id: info.public_id,
+      width: info.width,
+      height: info.height,
+    });
+  }),
+);
+
+app.post(
+  "/api/filters",
+  route(async (req, res) => {
+    const b = req.body || {};
+    const raw = b.filter || b;
+    if (!raw || typeof raw !== "object" || !norm(raw.name)) {
+      return fail(res, 422, "Hãy đặt tên cho bộ lọc trước khi lưu.");
+    }
+    try {
+      const saved = await album.saveFilter(raw, req.user);
+      console.log(
+        `[filter] Đã lưu AR Filter "${saved.name}" (${saved.id}) vào Odoo` +
+          (req.user ? " bởi " + req.user.login : ""),
+      );
+      res.json({ ok: true, filter: saved });
+    } catch (e) {
+      if (/Cloudinary|dung lượng|Định dạng tệp|kết nối/i.test(e.message))
+        return fail(res, 400, e.message);
+      throw e;
+    }
+  }),
+);
+
+app.delete(
+  "/api/filters/:id",
+  route(async (req, res) => {
+    const code = norm(req.params.id);
+    if (!code) return fail(res, 422, "Mã bộ lọc không hợp lệ.");
+    await album.deleteFilter(code);
+    console.log(`[filter] Đã xoá AR Filter ${code} khỏi Odoo`);
     res.json({ ok: true });
   }),
 );
