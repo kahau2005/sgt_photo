@@ -112,6 +112,7 @@ export default function CreateReelModal({
       onClose={onClose}
       title="Đăng bài viết Reel"
       sub="Chọn ảnh từ các album sự kiện hoặc từ Photo Booth để chia sẻ khoảnh khắc."
+      wide={true}
     >
       <form onSubmit={handleSubmit} className="create-reel-modal">
         {/* Bước 1: Chọn ảnh từ Album */}

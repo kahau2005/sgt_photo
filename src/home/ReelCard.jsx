@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import Icon from "../ui/Icon.jsx";
 import { openLogin } from "../ui/Chrome.jsx";
 
@@ -56,6 +56,80 @@ export default function ReelCard({
   const curPhoto = photos[photoIdx] || photos[0] || null;
   const isMulti = photos.length > 1;
 
+  // Trạng thái phát video
+  const videoRef = useRef(null);
+  const [isPlaying, setIsPlaying] = useState(true);
+  const [isMuted, setIsMuted] = useState(true);
+  const [isVideoLoading, setIsVideoLoading] = useState(curPhoto?.type === "video");
+  const [videoError, setVideoError] = useState(false);
+
+  // Chỉ phát video khi thẻ bài đang ở vị trí trên cùng (isTop)
+  useEffect(() => {
+    if (!videoRef.current || curPhoto?.type !== "video") return;
+    const v = videoRef.current;
+    if (isTop) {
+      v.muted = isMuted;
+      v.defaultMuted = true;
+      setVideoError(false);
+      const p = v.play();
+      if (p && typeof p.catch === "function") {
+        p.then(() => {
+          setIsPlaying(true);
+          setIsVideoLoading(false);
+        }).catch((err) => {
+          // Trình duyệt chặn autoplay khi chưa có tương tác -> hiển thị nút Play để bấm phát
+          console.log("[reel] Autoplay paused, waiting for user tap:", err?.message);
+          setIsPlaying(false);
+          setIsVideoLoading(false);
+        });
+      }
+    } else {
+      v.pause();
+      setIsPlaying(false);
+      setIsVideoLoading(false);
+    }
+  }, [isTop, curPhoto, photoIdx, isMuted]);
+
+  // Bật / tắt âm thanh
+  const toggleMute = (e) => {
+    e?.stopPropagation();
+    if (videoRef.current) {
+      const next = !videoRef.current.muted;
+      videoRef.current.muted = next;
+      setIsMuted(next);
+      if (videoRef.current.paused) {
+        videoRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
+      }
+    }
+  };
+
+  // Tạm dừng / Tiếp tục phát video
+  const togglePlayPause = (e) => {
+    e?.stopPropagation();
+    if (!videoRef.current || curPhoto?.type !== "video") return;
+    const v = videoRef.current;
+    if (v.paused) {
+      v.muted = isMuted;
+      v.play()
+        .then(() => {
+          setIsPlaying(true);
+          setIsVideoLoading(false);
+        })
+        .catch(() => {
+          // Nếu bị chặn tiếng, bật phát muted
+          v.muted = true;
+          setIsMuted(true);
+          v.play().then(() => {
+            setIsPlaying(true);
+            setIsVideoLoading(false);
+          }).catch(() => {});
+        });
+    } else {
+      v.pause();
+      setIsPlaying(false);
+    }
+  };
+
   const isLiked = !!reel.isLiked;
   const likeCount = reel.likeCount || 0;
   const comments = Array.isArray(reel.comments) ? reel.comments : [];
@@ -89,8 +163,17 @@ export default function ReelCard({
     onLike(reel.id);
   };
 
-  // Nhấp đúp vào ảnh để thả tim (Double-tap to like)
+  // Nhấp đúp vào ảnh để thả tim (Double-tap to like) hoặc nhấp đơn để Play/Pause
   const handleDoubleTap = (e) => {
+    if (
+      e.target.closest("button") ||
+      e.target.closest("a") ||
+      e.target.closest(".tinder-card-actions") ||
+      e.target.closest(".tinder-story-bars") ||
+      e.target.closest(".tinder-top-bar")
+    ) {
+      return;
+    }
     const now = Date.now();
     if (now - lastTapRef.current < 320) {
       e?.stopPropagation();
@@ -103,6 +186,11 @@ export default function ReelCard({
         } else {
           onLike(reel.id);
         }
+      }
+    } else {
+      // Single tap -> nếu là video thì bật/tắt tạm dừng
+      if (curPhoto?.type === "video" && isTop) {
+        togglePlayPause(e);
       }
     }
     lastTapRef.current = now;
@@ -235,14 +323,89 @@ export default function ReelCard({
         {/* Vùng Media (Ảnh / Video) */}
         {curPhoto ? (
           curPhoto.type === "video" ? (
-            <video
-              src={curPhoto.src}
-              className="tinder-media"
-              autoPlay
-              loop
-              muted
-              playsInline
-            />
+            <div className="tinder-video-wrap">
+              <video
+                ref={videoRef}
+                src={curPhoto.src}
+                poster={curPhoto.thumb || curPhoto.poster || curPhoto.src}
+                className="tinder-media tinder-video"
+                autoPlay={isTop}
+                loop
+                muted={isMuted}
+                playsInline
+                preload="auto"
+                onWaiting={() => {
+                  if (isPlaying) setIsVideoLoading(true);
+                }}
+                onPlaying={() => {
+                  setIsVideoLoading(false);
+                  setIsPlaying(true);
+                }}
+                onPause={() => {
+                  setIsVideoLoading(false);
+                  setIsPlaying(false);
+                }}
+                onCanPlay={() => {
+                  setIsVideoLoading(false);
+                }}
+                onLoadedData={() => {
+                  setIsVideoLoading(false);
+                }}
+                onError={(e) => {
+                  console.warn("[reel] video error:", e);
+                  setIsVideoLoading(false);
+                  setVideoError(true);
+                }}
+              />
+
+              {/* Nút bật/tắt tiếng âm thanh */}
+              {isTop ? (
+                <button
+                  type="button"
+                  className="tinder-sound-btn"
+                  onClick={toggleMute}
+                  title={isMuted ? "Bật âm thanh" : "Tắt âm thanh"}
+                  aria-label={isMuted ? "Bật âm thanh" : "Tắt âm thanh"}
+                >
+                  <Icon name={isMuted ? "volumeX" : "volume"} size={16} />
+                </button>
+              ) : null}
+
+              {/* Hiệu ứng Spinner chỉ khi video đang phát nhưng bị đệm mạng */}
+              {isVideoLoading && isPlaying && !videoError ? (
+                <div className="tinder-video-loader" aria-label="Đang nạp video...">
+                  <div className="tinder-video-spin" />
+                </div>
+              ) : null}
+
+              {/* Icon Tạm dừng / Nút Play to ở giữa khi video chưa phát */}
+              {!isPlaying && !videoError && isTop ? (
+                <div
+                  className="tinder-video-play-hint"
+                  onClick={togglePlayPause}
+                  title="Bấm để phát video"
+                >
+                  <div className="tinder-play-icon">
+                    <Icon name="play" size={32} />
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Fallback khi video lỗi codec hoặc link */}
+              {videoError ? (
+                <div className="tinder-video-error">
+                  <img
+                    src={curPhoto.thumb || curPhoto.src}
+                    alt=""
+                    className="tinder-media"
+                  />
+                  <div className="tinder-video-error-badge">
+                    <Icon name="alert" size={15} />
+                    <span>Không thể phát video này</span>
+                  </div>
+                </div>
+              ) : null}
+            </div>
           ) : (
             <img
               src={curPhoto.src || curPhoto.thumb}

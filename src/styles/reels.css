@@ -211,6 +211,131 @@
   display: block;
 }
 
+/* Khung chứa Video & Bộ điều khiển Player */
+.tinder-video-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #0f1319;
+  overflow: hidden;
+}
+
+.tinder-video-wrap video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  background: #0f1319;
+}
+
+/* Nút bật/tắt tiếng âm thanh */
+.tinder-sound-btn {
+  position: absolute;
+  top: 16px;
+  right: 56px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 20;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: all 0.2s ease;
+}
+
+.tinder-sound-btn:hover {
+  background: rgba(0, 0, 0, 0.7);
+  transform: scale(1.08);
+}
+
+/* Spinner khi video đang đệm / tải dữ liệu */
+.tinder-video-loader {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  z-index: 15;
+  pointer-events: none;
+  backdrop-filter: blur(2px);
+}
+
+.tinder-video-spin {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 3.5px solid rgba(255, 255, 255, 0.25);
+  border-top-color: var(--red);
+  animation: spin 0.75s linear infinite;
+}
+
+/* Nút Play to ở giữa khi tạm dừng */
+.tinder-video-play-hint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  z-index: 16;
+  cursor: pointer;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.tinder-play-icon {
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: transform 0.2s ease;
+}
+
+.tinder-play-icon:hover {
+  transform: scale(1.12);
+}
+
+/* Fallback khi video bị lỗi codec / nguồn */
+.tinder-video-error {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+}
+
+.tinder-video-error-badge {
+  position: absolute;
+  bottom: 80px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #fca5a5;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 /* Thanh phân đoạn nhiều ảnh kiểu Story (Segmented Progress Bars) */
 .tinder-story-bars {
   position: absolute;
@@ -754,4 +879,231 @@
 .tinder-comment-send:not(:disabled):hover {
   background: var(--red-2);
   transform: scale(1.08);
+}
+
+/* =========================================================================
+   Modal Đăng bài viết Reel (Create Reel Modal)
+   ========================================================================= */
+.create-reel-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.create-reel-step-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+
+.create-reel-step-title span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.create-reel-filter {
+  margin-bottom: 10px;
+}
+
+.create-reel-filter select {
+  width: 100%;
+  padding: 9px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--soft, #f8f9fa);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 500;
+  outline: none;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.create-reel-filter select:focus {
+  border-color: var(--red);
+  box-shadow: 0 0 0 2px rgba(184, 30, 32, 0.12);
+  background: #fff;
+}
+
+/* Dải xem trước ảnh đã chọn */
+.create-reel-preview-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 4px 2px 10px;
+  margin-bottom: 8px;
+  scrollbar-width: thin;
+}
+
+.create-reel-preview-thumb {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  border-radius: 10px;
+  overflow: hidden;
+  flex-shrink: 0;
+  cursor: pointer;
+  border: 2px solid var(--red);
+  box-shadow: 0 2px 8px rgba(184, 30, 32, 0.2);
+  transition: transform 0.15s ease;
+}
+
+.create-reel-preview-thumb:hover {
+  transform: scale(0.95);
+  opacity: 0.85;
+}
+
+.create-reel-preview-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Lưới chọn ảnh từ album */
+.create-reel-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 8px;
+  border-radius: 14px;
+  background: var(--soft, #f8f9fa);
+  border: 1px solid var(--line);
+  scrollbar-width: thin;
+}
+
+@media (max-width: 520px) {
+  .create-reel-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    max-height: 220px;
+  }
+}
+
+.create-reel-photo-item {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  overflow: hidden;
+  cursor: pointer;
+  background: #e5e7eb;
+  border: 2.5px solid transparent;
+  transition: all 0.2s ease;
+}
+
+.create-reel-photo-item:hover {
+  transform: scale(1.03);
+}
+
+.create-reel-photo-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.create-reel-photo-item.selected {
+  border-color: var(--red);
+  box-shadow: 0 0 0 2px rgba(184, 30, 32, 0.25);
+}
+
+.create-reel-photo-item.selected img {
+  opacity: 0.9;
+}
+
+/* Huy hiệu số thứ tự ảnh đã chọn */
+.create-reel-badge-idx {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--red);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  border: 1.5px solid #fff;
+  z-index: 2;
+}
+
+.create-reel-preview-thumb .create-reel-badge-idx {
+  top: 2px;
+  left: 2px;
+  right: auto;
+  width: 18px;
+  height: 18px;
+  font-size: 10px;
+}
+
+/* Khung nhập Caption */
+.create-reel-caption-wrap textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: #fff;
+  resize: vertical;
+  min-height: 85px;
+  outline: none;
+  font-family: inherit;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  box-sizing: border-box;
+}
+
+.create-reel-caption-wrap textarea:focus {
+  border-color: var(--red);
+  box-shadow: 0 0 0 2px rgba(184, 30, 32, 0.12);
+}
+
+/* Gợi ý Hashtags */
+.create-reel-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.create-reel-tag-btn {
+  padding: 5px 12px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: var(--soft, #f8f9fa);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.create-reel-tag-btn:hover {
+  background: rgba(184, 30, 32, 0.08);
+  border-color: var(--red);
+  color: var(--red);
+  transform: translateY(-1px);
+}
+
+/* Nút hành động ở chân modal */
+.create-reel-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  margin-top: 4px;
 }
