@@ -113,6 +113,15 @@ export default function ReelCard({
      ========================================================================== */
   const handleTouchStart = (e) => {
     if (!isTop) return;
+    // Không kích hoạt kéo thả nếu người dùng chạm vào nút, liên kết hoặc thanh hành động
+    if (
+      e.target.closest("button") ||
+      e.target.closest("a") ||
+      e.target.closest(".tinder-card-actions") ||
+      e.target.closest(".tinder-top-bar")
+    ) {
+      return;
+    }
     isDraggingRef.current = true;
     setIsDragging(true);
     dragStartRef.current = {
@@ -124,8 +133,8 @@ export default function ReelCard({
   const handleTouchMove = (e) => {
     if (!isTop || !isDraggingRef.current) return;
     const dx = e.touches[0].clientX - dragStartRef.current.x;
-    const dy = e.touches[0].clientY - dragStartRef.current.y;
-    setDragOffset({ x: dx, y: dy });
+    // Giữ cố định trục dọc (y = 0) để thao tác vuốt ngang tuyệt đối không làm thẻ bài bị đẩy lên
+    setDragOffset({ x: dx, y: 0 });
   };
 
   const handleTouchEnd = () => {
@@ -133,7 +142,7 @@ export default function ReelCard({
     isDraggingRef.current = false;
     setIsDragging(false);
 
-    const { x, y } = dragOffset;
+    const { x } = dragOffset;
     // Ngưỡng vuốt ngang (threshold 70px)
     if (x > 75) {
       // Vuốt phải: Thả tim + chuyển bài
@@ -141,9 +150,6 @@ export default function ReelCard({
       onSwipe?.("right");
     } else if (x < -75) {
       // Vuốt trái: Chuyển bài tiếp theo
-      onSwipe?.("left");
-    } else if (y < -85) {
-      // Vuốt lên: Chuyển bài tiếp theo (giống TikTok/Reels)
       onSwipe?.("left");
     } else {
       // Trả thẻ bài về chính giữa
