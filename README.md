@@ -119,3 +119,12 @@ Sao lưu định kỳ hai thư mục này là đủ để giữ toàn bộ thư 
 Bản trước (trang sự kiện "Tôn vinh Gia sư") được giữ nguyên trong `_legacy/`, gồm cả dữ liệu đăng ký cũ
 (`_legacy/server/data`, `_legacy/server/uploads`). Không có phần nào của trang mới dùng tới thư mục này,
 có thể xoá khi không cần nữa.
+
+### Thumbnail và ảnh gốc trên trang sự kiện
+
+- Lưới dùng ảnh `thumb` (giới hạn 800px); ảnh tập thể dùng bản 900px. Lightbox mới tải `src` gốc khi mở từng ảnh, giữ preview trong lúc chờ, không tải trước ảnh gốc kế tiếp.
+- Video Cloudinary dùng poster JPEG từ khung hình đầu (`so_0`), không tải video để dựng thumbnail. Video cũ trong Odoo dùng `/media/odoo/video/:id/poster?v=...`.
+- Máy chạy API cần **FFmpeg** trong PATH để tạo poster cho video Odoo (CachyOS: `sudo pacman -S ffmpeg`). Dockerfile đã cài FFmpeg. Không cần cài lại nếu `ffmpeg -version` chạy được.
+- Poster Odoo được tạo lần đầu rồi lưu trong `server/media/odoo/`, dùng revision `write_date` để tránh nhầm ảnh cũ. Tạo tuần tự, gộp yêu cầu trùng, giới hạn 45 giây mỗi video; FFmpeg đọc qua HTTP Range để seek, không gửi cookie Odoo cho trình duyệt. Lần đầu với MOV lớn có thể mất vài chục giây. Nếu tạo lỗi, giữ ô video với nút mở, không tự tải video gốc ở lưới.
+- Đây là tối ưu tải thumbnail/ảnh. Video MOV gốc vẫn có thể không phát được trên trình duyệt thiếu codec tương ứng; chưa thêm transcoding cho video Odoo.
+- Kiểm tra: `node --test tests/videoPoster.test.js` (cần FFmpeg và quyền mở HTTP loopback), `npm run build`.
