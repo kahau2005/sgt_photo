@@ -13,16 +13,67 @@ export const DEFAULT_TITLE = BRAND.name + ' tại ' + VENUE.short;
 const SITE = 'saigontrade.vn';
 
 const pad = n => String(n).padStart(2, '0');
-/** Tuần ISO của ngày d (giống "Tuần 44" của album) */
-function isoWeek(d) {
-  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+
+/** Ngày hiện tại theo múi giờ Việt Nam (YYYY-MM-DD) */
+function vnTodayYmd() {
+  return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
+}
+
+/** Tính tuần ISO và năm ISO từ chuỗi 'YYYY-MM-DD' (hoặc đối tượng Date) */
+export function isoWeek(d) {
+  let y, m, day;
+  if (typeof d === 'string') {
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(d.trim());
+    if (match) { y = +match[1]; m = +match[2] - 1; day = +match[3]; }
+  }
+  if (y === undefined) {
+    const dt = d instanceof Date && !Number.isNaN(+d) ? d : new Date();
+    const vn = dt.toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).split('-');
+    y = +vn[0]; m = +vn[1] - 1; day = +vn[2];
+  }
+  const t = new Date(Date.UTC(y, m, day));
   t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
   return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7);
 }
-/** Chữ in trên khung: tên buổi (nếu có), ngày + tuần hôm nay */
-export function frameInfo(title) {
-  const d = new Date();
-  return { title: title || DEFAULT_TITLE, date: pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear(), week: isoWeek(d), year: d.getFullYear() };
+
+/** Trích số tuần nếu trong tên hoặc mã sự kiện có ghi rõ "Tuần XX" / "tuan-XX" */
+function weekFromText(str) {
+  const m = /(?:tuần|tuan)[\s\-_]*(\d{1,2})\b/i.exec(String(str || ''));
+  const w = m ? +m[1] : 0;
+  return w >= 1 && w <= 53 ? w : null;
+}
+
+const fmtDmy = ymd => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd || ''));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+};
+
+/** Chữ in trên khung: nhận chuỗi title hoặc object sự kiện { name, title, start, date, week, year, useEventDate } */
+export function frameInfo(input) {
+  const todayYmd = vnTodayYmd();
+  const todayDate = fmtDmy(todayYmd);
+  const todayYear = +todayYmd.slice(0, 4);
+  const todayWeek = isoWeek(todayYmd);
+
+  if (input && typeof input === 'object') {
+    const rawTitle = String(input.title || input.name || '').trim();
+    const title = rawTitle || DEFAULT_TITLE;
+    const startYmd = String(input.start || '').slice(0, 10);
+    const explicitWeek = Number(input.week) || weekFromText(rawTitle + ' ' + (input.id || ''));
+    const week = explicitWeek || (startYmd ? isoWeek(startYmd) : todayWeek);
+    const year = Number(input.year) || (startYmd ? +startYmd.slice(0, 4) : todayYear);
+    const date = input.date || (input.useEventDate && startYmd ? fmtDmy(startYmd) : todayDate);
+    return { title, date, week, year };
+  }
+
+  const rawTitle = String(input || '').trim();
+  const explicitWeek = weekFromText(rawTitle);
+  return {
+    title: rawTitle || DEFAULT_TITLE,
+    date: todayDate,
+    week: explicitWeek || todayWeek,
+    year: todayYear,
+  };
 }
 
 /* Logo (chữ trắng trên nền đỏ, BRAND.logo): nạp một lần cho cả trang; ready(fn) gọi fn khi logo đã tải xong */

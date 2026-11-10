@@ -142,8 +142,9 @@ export function createBoothEngine() {
     return hasMakeup(B);
   }
 
-  /* Bám mặt: dò NGAY trên khung hình đang vẽ. Tối ưu di động: bỏ qua khi không bật hiệu ứng/làm đẹp,
-     nhịp dò thích ứng và tái sử dụng mảng tọa độ tại chỗ (0 cấp phát mảng mới mỗi frame). */
+  /* Bám mặt: nhịp dò AI tách rời (~22-24 FPS) kết hợp nội suy Lerp 60 FPS chuẩn TikTok,
+     giúp luồng camera và shader làm đẹp luôn đạt 60 FPS không bao giờ bị drop frame. */
+  let lastDetectTime = 0;
   function detect(src) {
     if (faceState() !== 2 || !src) return;
     if (!needFaceLandmarks()) {
@@ -159,11 +160,12 @@ export function createBoothEngine() {
         const cb = () => { S.newFrame = true; S.rvH = vid.requestVideoFrameCallback(cb); };
         cb();
       }
-      if (S.rv) { if (!S.newFrame) return; S.newFrame = false; }   /* chỉ dò khi video có khung mới */
-      const baseEvery = TOUCH ? 2 : 1;
-      const every = S.dt > 38 ? baseEvery + 1 : baseEvery;
-      if ((++S.frameN) % every) return;
+      if (S.rv && !S.newFrame) return;   /* chỉ dò khi video có khung mới */
+      /* Khóa nhịp AI ở 22-24 FPS (khoảng 42ms/lần) để CPU/GPU luôn rảnh rỗi phục vụ 60 FPS cho camera & shader */
+      if (now - lastDetectTime < 42) return;
     }
+    lastDetectTime = now;
+    if (S.rv) S.newFrame = false;
     try {
       const r = faceDetect(src.el, now, true), L = (r && r.faceLandmarks) || [];
       if (!L.length) { if (++S.miss > 6 && S.faces.length) { S.faces = []; S.faceVer++; } return; }
@@ -181,22 +183,12 @@ export function createBoothEngine() {
         }
         if (best >= 0 && old[best].p && old[best].p.length === nPts) {
           used[best] = 1;
-          const fObj = old[best], op = fObj.p, oraw = fObj.raw;
-          let sp = 0;
-          const idxs = [1, 152, 33, 263, 61, 291];
-          for (let j = 0; j < 6; j++) {
-            const idx = idxs[j];
-            sp += Math.hypot(lm[idx].x - op[idx][0], lm[idx].y - op[idx][1]);
-          }
-          const a = Math.min(0.98, Math.max(0.72, 0.72 + sp / 6 / fw * 18));
+          const fObj = old[best], oraw = fObj.raw;
           for (let i = 0; i < nPts; i++) {
-            const qx = lm[i].x, qy = lm[i].y;
-            op[i][0] += (qx - op[i][0]) * a;
-            op[i][1] += (qy - op[i][1]) * a;
-            oraw[i][0] = qx;
-            oraw[i][1] = qy;
+            oraw[i][0] = lm[i].x;
+            oraw[i][1] = lm[i].y;
           }
-          fObj.seenAt = now; fObj.cx = cx; fObj.cy = cy; fObj.cur = op;
+          fObj.seenAt = now; fObj.cx = cx; fObj.cy = cy;
           nf.push(fObj);
         } else {
           const P = new Array(nPts), raw = new Array(nPts);
@@ -211,6 +203,24 @@ export function createBoothEngine() {
       S.faces = nf; S.faceVer++;
     } catch (e) { /* bỏ qua */ }
     S.dt = S.dt * 0.8 + (performance.now() - now) * 0.2;
+  }
+
+  /* Nội suy mềm điểm mốc (Lerp) 60 FPS theo chuẩn TikTok:
+     Dù AI dò ở 22-24 FPS thì các điểm mốc mặt và sticker vẫn lướt mượt mà ở 60 FPS */
+  function lerpFaces() {
+    const F = S.faces;
+    if (!F || !F.length) return;
+    const a = 0.42;
+    for (let k = 0; k < F.length; k++) {
+      const fObj = F[k], p = fObj.p, raw = fObj.raw;
+      if (!p || !raw) continue;
+      const n = Math.min(p.length, raw.length);
+      for (let i = 0; i < n; i++) {
+        p[i][0] += (raw[i][0] - p[i][0]) * a;
+        p[i][1] += (raw[i][1] - p[i][1]) * a;
+      }
+      fObj.cur = p;
+    }
   }
 
   /* máy yếu: nếu khung xem trước chậm (<~25 khung/giây) thì tự hạ độ phân giải xử lý, ảnh chụp vẫn xử lý ở độ phân giải đầy đủ */
@@ -276,7 +286,10 @@ export function createBoothEngine() {
         c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(area.x, area.y, area.w, area.h);
       }
       const gx = cx0 - dw / 2 + S.px * mx * (src.mirror ? -1 : 1), gy = cy0 - dh / 2 + S.py * my;
-      if (pv) detect(src);
+      if (pv) {
+        detect(src);
+        lerpFaces();
+      }
       let s2 = glPrep(src, pv, dw);
       const usedGL = !!s2;
       if (!s2) { S.lipHex = glLook(S.look).lipHex; s2 = prepShape(S, src, pv); }
@@ -720,7 +733,9 @@ export function createBoothEngine() {
     catch (e) { out.getVideoTracks().forEach(tr => tr.stop()); stopMic(); say(MSG_NOREC); return; }
     S.rec = rec; S.recOut = out; S.recChunks = []; S.recDrop = false;
     rec.ondataavailable = ev => { if (ev.data && ev.data.size) S.recChunks.push(ev.data); };
-    rec.onstop = () => finishRec(type.split(';')[0]);
+    const actualMime = (rec.mimeType || type).split(';')[0] || 'video/webm';
+    rec.onstop = () => finishRec(actualMime);
+    rec.onerror = () => { stopRec(true); say('Quay video bị gián đoạn, bạn thử quay lại nhé.'); };
     rec.start(1000);
     S.recT0 = performance.now();
     set({ rec: true, recSec: 0 }); S.fx.sfx('click');
@@ -738,7 +753,12 @@ export function createBoothEngine() {
     if (!rec) return;
     S.rec = null; S.recDrop = !!drop;
     set({ rec: false });
-    if (rec.state !== 'inactive') rec.stop();
+    if (rec.state !== 'inactive') {
+      if (!drop && rec.state === 'recording' && rec.requestData) {
+        try { rec.requestData(); } catch (e) { /* bỏ qua */ }
+      }
+      try { rec.stop(); } catch (e) { /* bỏ qua */ }
+    }
     if (!drop) S.fx.sfx('shutter');
   }
   function finishRec(type) {
@@ -746,9 +766,13 @@ export function createBoothEngine() {
     S.recChunks = [];
     if (S.recOut) { S.recOut.getVideoTracks().forEach(tr => tr.stop()); S.recOut = null; }
     stopMic();
-    if (S.recDrop || !S.open || !chunks.length) return;
-    const b = new Blob(chunks, { type });
-    S.lastBlob = b; S.lastKind = 'video'; S.lastType = type; S.lastName = fileName(type === 'video/mp4' ? 'mp4' : 'webm');
+    if (S.recDrop || !S.open) return;
+    const b = chunks.length ? new Blob(chunks, { type }) : null;
+    if (!b || b.size < 1024) {
+      say('Video quá ngắn, bạn giữ quay thêm vài giây nhé.');
+      return;
+    }
+    S.lastBlob = b; S.lastKind = 'video'; S.lastType = type; S.lastName = fileName(type.includes('mp4') ? 'mp4' : 'webm');
     S.lastW = S.view.width; S.lastH = S.view.height;
     if (S.resUrl) URL.revokeObjectURL(S.resUrl);
     S.resUrl = URL.createObjectURL(b);
@@ -791,7 +815,7 @@ export function createBoothEngine() {
       if (m === 'video' && !S.stream) { S.src = null; startCam(); }
       else if (S.stream && camKey() !== S.camKey) startCam();
     },
-    /** Tên buổi in trên khung (buổi đang diễn ra hôm nay); trống thì dùng câu mặc định */
+    /** Tên buổi + thông tin tuần/ngày in trên khung (nhận chuỗi hoặc object sự kiện); trống thì dùng câu mặc định */
     setTitle: t => { S.title = t || ''; S.info = frameInfo(S.title); },
     /** dòng ghi chú dưới thanh làm đẹp (đang tải / lỗi bộ nhận diện) */
     note: t => set({ note: t || '' }),

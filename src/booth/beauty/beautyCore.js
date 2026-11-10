@@ -406,8 +406,9 @@ export function createBeautyEngine() {
   }
 
   function render(o) {
-    if (!o || !o.el) return null;
-    const el = o.el;
+    if (!o) return null;
+    const el = o.el || o.source;
+    if (!el) return null;
     if (el.tagName === 'VIDEO' && (el.readyState < 2 || !el.videoWidth || !el.videoHeight)) return null;
     if (el.tagName === 'IMG' && (!el.complete || !el.naturalWidth || !el.naturalHeight)) return null;
 

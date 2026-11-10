@@ -26,8 +26,8 @@ const TYPES = [['all', 'Tất cả'], ['anh', 'Ảnh'], ['video', 'Video']];
 const kindOf = p => (p.type === 'video' ? 'video' : 'anh'); /* video lấy từ tat-ca-anh/ trong thư mục ảnh */
 const fmtDur = s => (s > 0 && Number.isFinite(s) ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '');
 
-/** Khung hình đầu của video (chưa có ảnh nhỏ): chỉ tải khi ô sắp hiện trên màn hình; onMeta(video) khi biết kích thước / thời lượng */
-function VideoFrame({ src, style, onMeta }) {
+/** Khung hình đầu của video (ưu tiên poster từ Cloudinary nếu có): chỉ tải khi ô sắp hiện trên màn hình; onMeta(video) khi biết kích thước / thời lượng */
+function VideoFrame({ src, poster, style, onMeta }) {
   const ref = useRef(null);
   const [on, setOn] = useState(false);
   useEffect(() => {
@@ -37,7 +37,7 @@ function VideoFrame({ src, style, onMeta }) {
     io.observe(el);
     return () => io.disconnect();
   }, []);
-  return <video ref={ref} src={on ? src + '#t=0.1' : undefined} preload="metadata" muted playsInline disablePictureInPicture tabIndex={-1}
+  return <video ref={ref} src={on ? src + '#t=0.1' : undefined} poster={poster || undefined} preload="metadata" muted playsInline disablePictureInPicture tabIndex={-1}
     aria-hidden="true" style={style} onLoadedMetadata={e => onMeta(e.currentTarget)} />;
 }
 
@@ -50,7 +50,7 @@ function Tile({ p, i, onOpen }) {
   return (
     <button className={'tile rv' + (vid ? ' is-video' : '')} style={{ '--i': i % 6 }} type="button" onClick={onOpen}
       aria-label={(vid ? 'Xem video của ' : 'Xem ảnh của ') + p.name + (p.caption ? ': ' + p.caption : '')}>
-      {vid ? <VideoFrame src={p.src} style={style} onMeta={v => setMeta({ r: v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 16 / 9, d: v.duration })} />
+      {vid ? <VideoFrame src={p.src} poster={p.thumb} style={style} onMeta={v => setMeta({ r: v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 16 / 9, d: v.duration })} />
         : <img src={p.thumb} alt="" loading="lazy" decoding="async" style={style} />}
       {vid ? <span className="tile-play" aria-hidden="true"><Icon name="play" size={22} /></span> : null}
       {vid && meta && fmtDur(meta.d) ? <span className="tile-dur">{fmtDur(meta.d)}</span> : null}
@@ -301,7 +301,7 @@ export default function EventPage() {
       </main>
 
       <Footer say={say} photos={[...photos.filter(x => x.thumb).map(x => x.thumb), ev && ev.cover]} />
-      <CameraFab href="/?chup=1" />
+      <CameraFab href={ev ? '/?chup=1&su-kien=' + encodeURIComponent(ev.id) : '/?chup=1'} />
 
       <Modal open={upOpen && admin} onClose={() => setUpOpen(false)} wide title="Tải ảnh lên album" sub={ev ? ev.name + ' · ' + dateRange(ev.start, ev.end) : ''}>
         {ev ? <UploadForm eventId={ev.id} departments={settings ? settings.departments : []} onUploaded={onUploaded} /> : null}

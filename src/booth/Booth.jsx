@@ -8,6 +8,7 @@
    Phần vẽ, camera, quay video, làm đẹp nằm trong engine.js; component này chỉ dựng giao diện và nối sự kiện. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createBoothEngine, MAX_REC, ratioLabel } from './engine.js';
+import { isoWeek } from './frames.js';
 import { FILTERS } from './filters.js';
 import { LOOKS } from './looks.js';
 import { EFFECTS, getAllEffects } from './effects.js';
@@ -40,6 +41,7 @@ function upload(url, form, onPct) {
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
     x.open('POST', url);
+    x.timeout = 300000;
     Object.entries(PAGE).forEach(([k, v]) => x.setRequestHeader(k, v));
     x.upload.onprogress = e => { if (e.lengthComputable) onPct(e.loaded / e.total); };
     x.onload = () => {
@@ -49,15 +51,17 @@ function upload(url, form, onPct) {
       else reject(Object.assign(new Error(typeof d.detail === 'string' ? d.detail : GEN_ERR), { status: x.status }));
     };
     x.onerror = () => reject(new Error(NET_ERR));
+    x.ontimeout = () => reject(new Error('Quá thời gian tải lên, bạn kiểm tra mạng rồi thử lại nhé.'));
     x.send(form);
   });
 }
 
 /** Bảng "Chia sẻ vào album": chưa đăng nhập → form đăng nhập Odoo; đã đăng nhập → chọn buổi, gửi (có tiến độ) */
-function AlbumShare({ getResult, kind, events, live, onClose, onDone, say }) {
+function AlbumShare({ getResult, kind, events, live, defaultEvId, onClose, onDone, say }) {
   const { user } = useAuth();
   const list = useMemo(() => [...events].sort((a, b) => (b.start || '').localeCompare(a.start || '')).slice(0, 40), [events]);
   const [ev, setEv] = useState(() => {
+    if (defaultEvId && list.some(e => e.id === defaultEvId)) return defaultEvId;
     if (live) return live.id;
     const d = today(), past = list.find(e => e.start <= d);
     return (past || list[0] || {}).id || '';
@@ -107,7 +111,7 @@ function AlbumShare({ getResult, kind, events, live, onClose, onDone, say }) {
           <p className="form-err" role="alert">{err}</p>
           <div className="form-actions">
             <button type="button" className="btn btn-primary" onClick={send} disabled={pct >= 0 || !ev}>
-              <Icon name="upload" size={16} />{pct >= 0 ? `Đang gửi ${pct}%` : `Gửi ${what} vào album`}
+              <Icon name="upload" size={16} />{pct >= 99 ? 'Đang lưu lên đám mây...' : pct >= 0 ? `Đang gửi ${pct}%` : `Gửi ${what} vào album`}
             </button>
           </div>
           <p className="bx-sheet-sub sm">{what[0].toUpperCase() + what.slice(1)} sẽ hiện trên album web của buổi đã chọn và được lưu vào Odoo.</p>
@@ -117,7 +121,7 @@ function AlbumShare({ getResult, kind, events, live, onClose, onDone, say }) {
   );
 }
 
-export default function Booth({ open, mode, seq, title, onClose, say, events = [], live = null, onShared }) {
+export default function Booth({ open, mode, seq, title, onClose, say, events = [], live = null, initialEventId = '', onShared }) {
   const engRef = useRef(null);
   if (!engRef.current) engRef.current = createBoothEngine();
   const eng = engRef.current;
@@ -131,6 +135,30 @@ export default function Booth({ open, mode, seq, title, onClose, say, events = [
   const [eyeKey, setEyeKey] = useState('lash');   /* mục mắt xem gần nhất (bấm "Chi tiết mắt" thì mở lại mục này) */
   const [shared, setShared] = useState(null);   /* { url: kết quả đã chia sẻ, event } để không gửi trùng */
   const [effectsList, setEffectsList] = useState(() => getAllEffects());
+  const sortedEvents = useMemo(() => [...events].sort((a, b) => (b.start || '').localeCompare(a.start || '')).slice(0, 40), [events]);
+  const [frameEvId, setFrameEvId] = useState('');
+
+  /* Tự động chọn sự kiện cho khung ảnh: ưu tiên sự kiện truyền từ URL (?su-kien=) → sự kiện đang diễn ra (live) → sự kiện gần nhất */
+  useEffect(() => {
+    if (initialEventId && sortedEvents.some(e => e.id === initialEventId)) {
+      setFrameEvId(initialEventId);
+      return;
+    }
+    setFrameEvId(prev => {
+      if (prev === '__today__' || (prev && sortedEvents.some(e => e.id === prev))) return prev;
+      if (live && live.id) return live.id;
+      const d = today(), curWeek = isoWeek(d);
+      const sameWeek = sortedEvents.find(e => (e.week || isoWeek(e.start)) === curWeek);
+      if (sameWeek) return sameWeek.id;
+      const past = sortedEvents.find(e => e.start <= d);
+      return (past || sortedEvents[0] || {}).id || '';
+    });
+  }, [initialEventId, live, sortedEvents]);
+
+  const activeFrameEvent = useMemo(() => {
+    if (frameEvId === '__today__') return null;
+    return sortedEvents.find(e => e.id === frameEvId) || live || null;
+  }, [frameEvId, sortedEvents, live]);
 
   useEffect(() => {
     const onUpd = () => setEffectsList(getAllEffects());
@@ -152,7 +180,7 @@ export default function Booth({ open, mode, seq, title, onClose, say, events = [
   }), [eng, say]);
   /* ghi chú khi đang tải / không nạp được bộ nhận diện khuôn mặt */
   useLayoutEffect(() => onFaceNote(eng.note), [eng]);
-  useLayoutEffect(() => { eng.setTitle(title); }, [eng, title]);
+  useLayoutEffect(() => { eng.setTitle(activeFrameEvent || title || ''); }, [eng, activeFrameEvent, title]);
   /* kết quả mới → đóng bảng chia sẻ */
   useEffect(() => { setSheet(false); }, [u.resUrl, u.res]);
 
@@ -339,6 +367,26 @@ export default function Booth({ open, mode, seq, title, onClose, say, events = [
               {FRAMES.map(([f, t]) => (
                 <button key={f} type="button" aria-pressed={u.frame === f} className={u.frame === f ? 'on' : undefined} onClick={() => eng.setFrame(f)}>{t}</button>
               ))}
+              {sortedEvents.length > 0 && u.frame !== 'none' ? (
+                <label className="bx-frame-ev" style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px', fontSize: '12px', color: 'rgba(255,255,255,0.85)' }}>
+                  <span style={{ whiteSpace: 'nowrap' }}>Tuần / Sự kiện:</span>
+                  <select
+                    value={frameEvId || (activeFrameEvent ? activeFrameEvent.id : '__today__')}
+                    onChange={e => setFrameEvId(e.target.value)}
+                    style={{ flex: 1, minWidth: 0, padding: '6px 10px', borderRadius: '8px', background: 'rgba(255,255,255,0.12)', color: '#fff', border: '1px solid rgba(255,255,255,0.2)', fontSize: '12px' }}
+                  >
+                    {sortedEvents.map(e => {
+                      const wk = e.week || isoWeek(e.start);
+                      return (
+                        <option key={e.id} value={e.id} style={{ color: '#111' }}>
+                          {wk ? `Tuần ${wk} · ` : ''}{e.name}{live && e.id === live.id ? ' (đang diễn ra)' : ''}
+                        </option>
+                      );
+                    })}
+                    <option value="__today__" style={{ color: '#111' }}>Hôm nay (Tuần {isoWeek(today())})</option>
+                  </select>
+                </label>
+              ) : null}
             </div>
             <div className="bx-filters" hidden={panel !== 'filter'}>
               <div className="bx-flt-head">
@@ -498,7 +546,7 @@ export default function Booth({ open, mode, seq, title, onClose, say, events = [
       {/* bảng Chia sẻ vào album: cố định giữa màn hình trên lớp nền mờ; bấm ra ngoài (hoặc Esc) để đóng */}
       {sheet && u.res ? (
         <div className="bx-modal" onMouseDown={e => { if (e.target === e.currentTarget) setSheet(false); }}>
-          <AlbumShare getResult={eng.result} kind={u.resKind} events={events} live={live} say={say} onClose={() => setSheet(false)}
+          <AlbumShare getResult={eng.result} kind={u.resKind} events={events} live={live} defaultEvId={activeFrameEvent ? activeFrameEvent.id : ''} say={say} onClose={() => setSheet(false)}
             onDone={id => { setShared({ url: u.resUrl, event: id }); setSheet(false); if (onShared) onShared(id); }} />
         </div>
       ) : null}

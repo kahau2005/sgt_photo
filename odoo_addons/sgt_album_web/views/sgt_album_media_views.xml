@@ -8,14 +8,27 @@
             <kanban js_class="sgt_album_media_kanban" create="0" class="o_sgt_album_kanban">
                 <field name="id"/>
                 <field name="media_type"/>
+                <field name="cloudinary_url"/>
+                <field name="cloudinary_thumb_url"/>
                 <templates>
                     <t t-name="card" class="p-0 overflow-hidden">
                         <div t-if="record.media_type.raw_value == 'photo'" class="o_sgt_thumb">
-                            <field name="image_800" widget="image" class="d-block h-100" options="{'img_class': 'w-100 h-100 object-fit-cover'}"/>
+                            <t t-if="record.cloudinary_thumb_url.raw_value or record.cloudinary_url.raw_value">
+                                <img t-att-src="record.cloudinary_thumb_url.raw_value or record.cloudinary_url.raw_value"
+                                     alt="" class="w-100 h-100 object-fit-cover" loading="lazy"/>
+                            </t>
+                            <t t-else="">
+                                <field name="image_800" widget="image" class="d-block h-100" options="{'img_class': 'w-100 h-100 object-fit-cover'}"/>
+                            </t>
                         </div>
                         <div t-else="" class="o_sgt_thumb o_sgt_video">
-                            <!-- first frame as thumbnail; the browser fetches only the needed byte ranges -->
-                            <video preload="metadata" muted="muted" playsinline="playsinline" class="w-100 h-100 object-fit-cover"
+                            <img t-if="record.cloudinary_thumb_url.raw_value"
+                                 t-att-src="record.cloudinary_thumb_url.raw_value"
+                                 alt="" class="w-100 h-100 object-fit-cover" loading="lazy"/>
+                            <video t-elif="record.cloudinary_url.raw_value" preload="metadata" muted="muted" playsinline="playsinline"
+                                   class="w-100 h-100 object-fit-cover"
+                                   t-att-src="record.cloudinary_url.raw_value + '#t=0.5'"/>
+                            <video t-else="" preload="metadata" muted="muted" playsinline="playsinline" class="w-100 h-100 object-fit-cover"
                                    t-att-src="'/web/content/sgt.album.media/' + record.id.raw_value + '/video_file#t=0.5'"/>
                             <span class="o_sgt_play"><i class="fa fa-play" title="Video"/></span>
                         </div>
@@ -44,6 +57,7 @@
                 <field name="person"/>
                 <field name="department" optional="show"/>
                 <field name="caption" optional="hide"/>
+                <field name="cloudinary_url" widget="url" optional="hide"/>
                 <field name="uploaded_by" widget="many2one_avatar_user" optional="show"/>
             </list>
         </field>
@@ -64,17 +78,20 @@
                             <field name="caption"/>
                             <field name="taken_at"/>
                             <field name="uploaded_by" widget="many2one_avatar_user" readonly="1"/>
+                            <field name="cloudinary_url" widget="url" readonly="1" invisible="not cloudinary_url"/>
+                            <field name="cloudinary_public_id" readonly="1" invisible="not cloudinary_public_id" groups="base.group_no_one"/>
                             <field name="source_file" readonly="1" invisible="not source_file"/>
                         </group>
                         <group>
                             <field name="image" widget="image" options="{'preview_image': 'image_800'}"
-                                   invisible="media_type != 'photo'" required="media_type == 'photo'"/>
+                                   invisible="media_type != 'photo'" required="media_type == 'photo' and not cloudinary_url"/>
+                            <field name="image_preview" nolabel="1" colspan="2" invisible="media_type != 'photo' or not cloudinary_url"/>
                             <field name="video_file" filename="video_filename"
-                                   invisible="media_type != 'video'" required="media_type == 'video'"/>
+                                   invisible="media_type != 'video'" required="media_type == 'video' and not cloudinary_url"/>
                             <field name="video_filename" invisible="1"/>
                         </group>
                     </group>
-                    <group invisible="media_type != 'video' or not id">
+                    <group invisible="media_type != 'video' or (not id and not cloudinary_url)">
                         <field name="video_preview" nolabel="1" colspan="2"/>
                     </group>
                 </sheet>
@@ -109,7 +126,7 @@
         <field name="view_mode">kanban,list,form</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">No photos or videos yet</p>
-            <p>Use <b>Upload Photos / Videos</b> to add many files at once (large videos are sent in parts, with progress).
+            <p>Use <b>Upload Photos / Videos</b> to add many files at once (stored on Cloudinary).
                 They also appear in the web album of this visit.</p>
         </field>
     </record>

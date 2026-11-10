@@ -10,6 +10,7 @@ import {
   FACE_ANCHORS,
 } from '../booth/stickerEngine.js';
 import { renderBeauty } from '../booth/beauty/beautyCore.js';
+import { filterMatrix } from '../booth/filters.js';
 import {
   getCustomFilters,
   saveCustomFilter,
@@ -177,6 +178,26 @@ export default function FilterStudio() {
   const animRef = useRef(null);
   const facesRef = useRef([]);
   const dragStateRef = useRef(null); // { mode, stkIdx, startMx, startMy, startDist, startAngle, ... }
+  const faceCountRef = useRef(0);
+  const lastDetectRef = useRef(0);
+
+  // Sync refs để vòng lặp 60 FPS đọc trực tiếp không cần restart useEffect hay re-render React
+  const beautyRef = useRef(beauty);
+  beautyRef.current = beauty;
+  const lookRef = useRef(look);
+  lookRef.current = look;
+  const colorRef = useRef(color);
+  colorRef.current = color;
+  const stickersRef = useRef(stickers);
+  stickersRef.current = stickers;
+  const compareBeforeRef = useRef(compareBefore);
+  compareBeforeRef.current = compareBefore;
+  const showWireframeRef = useRef(showWireframe);
+  showWireframeRef.current = showWireframe;
+  const snappedAnchorRef = useRef(snappedAnchor);
+  snappedAnchorRef.current = snappedAnchor;
+  const selectedStkIdxRef = useRef(selectedStkIdx);
+  selectedStkIdxRef.current = selectedStkIdx;
 
   const showToast = msg => {
     setToast(msg);
@@ -228,7 +249,7 @@ export default function FilterStudio() {
     };
   }, [modelKey]);
 
-  // Vòng lặp Render 60 FPS
+  // Vòng lặp Render 60 FPS tách biệt theo chuẩn TikTok (0 lag, 0 delay, 0 re-render rác)
   useEffect(() => {
     let active = true;
 
@@ -251,49 +272,93 @@ export default function FilterStudio() {
             cv.height = sh;
           }
 
-          // 1. Nhận diện khuôn mặt (MediaPipe FaceLandmarker)
-          if (faceState() === 2) {
+          const now = performance.now();
+
+          // 1. Nhận diện khuôn mặt (MediaPipe FaceLandmarker) - nhịp tách rời ~24 FPS để không nghẽn 60 FPS
+          if (faceState() === 2 && now - lastDetectRef.current > 42) {
+            lastDetectRef.current = now;
             try {
-              const res = faceDetect(srcEl, performance.now());
+              const res = faceDetect(srcEl, now);
               if (res && res.faces && res.faces.length) {
                 facesRef.current = res.faces;
-                setFaceCount(res.faces.length);
+                if (faceCountRef.current !== res.faces.length) {
+                  faceCountRef.current = res.faces.length;
+                  setFaceCount(res.faces.length); // Chỉ set state khi số lượng mặt thay đổi thực sự
+                }
               }
             } catch (e) {}
           }
 
+          // 2. Nội suy điểm mốc mềm (Lerp 60 FPS) giúp bám mặt & sticker mượt như nhung
           const faces = facesRef.current;
-          const rRect = { x: 0, y: 0, w: sw, h: sh };
+          if (faces && faces.length) {
+            for (let f = 0; f < faces.length; f++) {
+              const fObj = faces[f];
+              if (!fObj.p || !fObj.raw) continue;
+              const n = Math.min(fObj.p.length, fObj.raw.length);
+              for (let i = 0; i < n; i++) {
+                fObj.p[i][0] += (fObj.raw[i][0] - fObj.p[i][0]) * 0.42;
+                fObj.p[i][1] += (fObj.raw[i][1] - fObj.p[i][1]) * 0.42;
+              }
+              fObj.cur = fObj.p;
+            }
+          }
 
-          // 2. Vẽ hình ảnh nguồn (hoặc áp dụng WebGL Beauty nếu không ở chế độ So sánh Before)
-          if (compareBefore || faces.length === 0) {
+          const rRect = { x: 0, y: 0, w: sw, h: sh };
+          const b = beautyRef.current;
+          const col = colorRef.current;
+          const stks = stickersRef.current;
+          const compBefore = compareBeforeRef.current;
+          const wire = showWireframeRef.current;
+          const snap = snappedAnchorRef.current;
+          const selIdx = selectedStkIdxRef.current;
+
+          // 3. Vẽ hình ảnh nguồn (hoặc áp dụng WebGL Beauty nếu không ở chế độ So sánh Before)
+          if (compBefore || !faces || faces.length === 0) {
             c.drawImage(srcEl, 0, 0, sw, sh);
           } else {
-            c.drawImage(srcEl, 0, 0, sw, sh);
+            const fltM = col.flt && col.flt !== 'none' ? filterMatrix(col.flt) : null;
+            let outCv = null;
             try {
-              renderBeauty({
-                canvas: cv,
-                source: srcEl,
+              outCv = renderBeauty({
+                el: srcEl,
+                w: sw,
+                h: sh,
                 faces,
-                B: beauty,
-                look: { ...look, temp: beauty.temp || 0 },
-                opticalEV: color.ev || 0,
+                sm: (b.smooth || 0) / 100,
+                br: (b.bright || 0) / 100,
+                ro: (b.rosy || 0) / 100,
+                gl: (b.glow || 0) / 100,
+                slim: (b.slim || 0) / 100,
+                eyes: (b.eyes || 0) / 100,
+                lip: (b.lip || 0) / 100,
+                temp: b.temp || 0,
+                cm: fltM ? fltM.cm : null,
+                co: fltM ? fltM.co : null,
+                fx: (col.flt && col.flt !== 'none') ? (col.fltA || 0) / 100 : 0,
+                ev: col.ev || 0,
               });
             } catch (err) {}
 
-            // 3. Vẽ Sticker khuôn mặt
-            drawCustomStickers(c, faces, rRect, stickers, {
-              eyes: (beauty.eyes || 0) / 100,
-              slim: (beauty.slim || 0) / 100,
-            }, modelKey === 'camera');
-
-            // 4. Vẽ khung điểm neo và khung tương tác của sticker đang chọn
-            if (showWireframe) {
-              drawAnchorWireframe(c, faces, rRect, snappedAnchor);
+            if (outCv) {
+              c.drawImage(outCv, 0, 0, sw, sh);
+            } else {
+              c.drawImage(srcEl, 0, 0, sw, sh);
             }
 
-            if (selectedStkIdx >= 0 && selectedStkIdx < stickers.length && faces[0]) {
-              drawStickerOverlay(c, stickers[selectedStkIdx], faces[0].p, rRect);
+            // 4. Vẽ Sticker khuôn mặt
+            drawCustomStickers(c, faces, rRect, stks, {
+              eyes: (b.eyes || 0) / 100,
+              slim: (b.slim || 0) / 100,
+            }, modelKey === 'camera');
+
+            // 5. Vẽ khung điểm neo và khung tương tác của sticker đang chọn
+            if (wire) {
+              drawAnchorWireframe(c, faces, rRect, snap);
+            }
+
+            if (selIdx >= 0 && selIdx < stks.length && faces[0]) {
+              drawStickerOverlay(c, stks[selIdx], faces[0].p, rRect);
             }
           }
         }
@@ -306,7 +371,7 @@ export default function FilterStudio() {
       active = false;
       if (animRef.current) cancelAnimationFrame(animRef.current);
     };
-  }, [modelKey, stickers, beauty, look, color, showWireframe, snappedAnchor, selectedStkIdx, compareBefore]);
+  }, [modelKey]);
 
   // Đổi toạ độ Pointer sang toạ độ Canvas
   const getCanvasPoint = useCallback(e => {

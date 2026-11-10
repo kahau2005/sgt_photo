@@ -228,19 +228,20 @@ const photoUpload = multer({
   storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024, files: 2, fields: 10 },
   fileFilter: (req, file, cb) => cb(null, !!PHOTO_TYPES[baseType(file.mimetype)]),
 }).fields([{ name: 'photo', maxCount: 1 }, { name: 'thumb', maxCount: 1 }]);
-/* photo booth: ảnh JPG hoặc video MP4 / WebM; Odoo nhận tối đa 128 MiB mỗi yêu cầu (đã mã hoá base64) nên giới hạn 90 MB */
-const BOOTH_TYPES = { 'image/jpeg': 1, 'video/mp4': 1, 'video/webm': 1 };
+/* photo booth: ảnh JPG hoặc video MP4 / WebM quay trực tiếp trên trình duyệt; tải thẳng lên Cloudinary */
+const BOOTH_TYPES = { 'image/jpeg': 1, 'video/mp4': 1, 'video/webm': 1, 'video/quicktime': 1, 'video/x-matroska': 1 };
+const MP4_BOXES = new Set(['ftyp', 'moov', 'moof', 'mdat', 'free', 'wide', 'skip']);
 const boothUpload = multer({
   storage: multer.memoryStorage(), limits: { fileSize: 90 * 1024 * 1024, files: 1, fields: 6 },
   fileFilter: (req, file, cb) => cb(null, !!BOOTH_TYPES[baseType(file.mimetype)]),
 }).single('file');
-/** Kiểu tệp theo vài byte đầu (không tin mimetype trình duyệt gửi): 'photo' (JPEG / PNG / WebP) | 'video' (MP4 / WebM) | null */
+/** Kiểu tệp theo vài byte đầu (không tin mimetype trình duyệt gửi): 'photo' (JPEG / PNG / WebP) | 'video' (MP4 / WebM / MKV) | null */
 function kindOf(buf) {
   const b = buf.subarray(0, 12);
   if (b.length < 12) return null;
   if ((b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) || b.readUInt32BE(0) === 0x89504E47
     || (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP')) return 'photo';
-  if (b.toString('latin1', 4, 8) === 'ftyp' || b.readUInt32BE(0) === 0x1A45DFA3) return 'video';
+  if (MP4_BOXES.has(b.toString('latin1', 4, 8)) || b.readUInt32BE(0) === 0x1A45DFA3) return 'video';
   return null;
 }
 /** Chạy multer rồi gọi fn; lỗi đọc / quá cỡ thì trả lỗi luôn */
@@ -248,7 +249,9 @@ const receive = (mw, tooBig, fn) => (req, res, next) => mw(req, res, err => {
   if (err) return fail(res, err.code === 'LIMIT_FILE_SIZE' ? 413 : 400, err.code === 'LIMIT_FILE_SIZE' ? tooBig : 'Không đọc được dữ liệu gửi lên, bạn thử lại nhé.');
   fn(req, res, next).catch(e => {
     console.warn(`[odoo] ${req.method} ${req.path}: ${e.message}`);
-    if (!res.headersSent) fail(res, 502, /too large|413/i.test(e.message) ? 'Tệp lớn quá mức Odoo nhận được.' : odooDown);
+    if (res.headersSent) return;
+    if (/Cloudinary|dung lượng|Định dạng tệp|kết nối/i.test(e.message)) return fail(res, 400, e.message);
+    fail(res, 502, /too large|413/i.test(e.message) ? 'Tệp lớn quá mức hệ thống nhận được.' : odooDown);
   });
 });
 
@@ -285,11 +288,14 @@ app.post('/api/su-kien/:id/booth', needUser, (req, res, next) => {
 }, receive(boothUpload, 'Tệp lớn quá 90 MB.', async (req, res) => {
   const s = await album.get(), e = album.findEvent(s, req.params.id), f = req.file, kind = f ? kindOf(f.buffer) : null;
   if (!e) return fail(res, 404, 'Không tìm thấy buổi sự kiện này.');
-  if (!f || !kind || (kind === 'photo') !== (baseType(f.mimetype) === 'image/jpeg')) return fail(res, 422, 'Chỉ chia sẻ được ảnh JPG hoặc video MP4 / WebM chụp từ photo booth.');
-  const ext = baseType(f.mimetype) === 'video/webm' ? 'webm' : kind === 'video' ? 'mp4' : 'jpg';
+  const isImgMime = f && baseType(f.mimetype) === 'image/jpeg';
+  if (!f || !kind || (kind === 'photo') !== isImgMime) return fail(res, 422, 'Chỉ chia sẻ được ảnh JPG hoặc video MP4 / WebM chụp từ photo booth.');
+  const isEbml = f.buffer.length >= 4 && f.buffer.readUInt32BE(0) === 0x1A45DFA3;
+  const ext = kind === 'photo' ? 'jpg' : (isEbml ? 'webm' : 'mp4');
   const p = await album.addMedia(e, {
     type: kind, buf: f.buffer, filename: 'booth-' + now().replace(/\D/g, '') + '.' + ext,
     person: req.user.name, caption: 'Photo booth', uploaderId: req.user.uid, takenAt: utcNow(),
+    w: Number(req.body?.w) || 0, h: Number(req.body?.h) || 0,
   });
   console.log(`[booth] ${req.user.login} chia sẻ ${kind === 'video' ? 'video' : 'ảnh'} vào ${e.slug} → Odoo #${p.id}`);
   res.json({ ok: true, photo: p, odoo: true });
@@ -311,22 +317,36 @@ app.get('/api/su-kien/:id/zip', route(async (req, res) => {
   if (!e) return fail(res, 404, 'Không tìm thấy sự kiện này.');
   const who = norm(req.query.nguoi);
   const list = s.media.filter(m => m.event_id[0] === e.id).map(m => ({ m, p: album.photoOut(m) })).filter(x => !who || x.p.name === who);
-  const extras = who ? [] : [['anh-chinh', 'group_photo', e.group_photo], ['anh-bia', 'cover_image', e.cover_image]].filter(x => x[2]);
-  const posters = who ? [] : s.items.filter(it => it.event_id[0] === e.id && it.poster);
+  const extras = who ? [] : [
+    ['anh-chinh', 'group_photo', e.group_photo_url, e.group_photo],
+    ['anh-bia', 'cover_image', e.cover_url, e.cover_image],
+  ].filter(x => x[2] || x[3]);
+  const posters = who ? [] : s.items.filter(it => it.event_id[0] === e.id && (it.poster_url || it.poster));
   if (!list.length && !extras.length && !posters.length) return fail(res, 404, 'Chưa có ảnh nào để tải.');
-  const img = async (kind, id, field, v) => { const r = await album.image(kind, id, field, v); if (!r) throw new Error('missing'); return readFileSync(r.file); };
-  const ext = r => (r && r.type === 'image/png' ? 'png' : r && r.type === 'image/webp' ? 'webp' : 'jpg');
+  const fetchBuf = async url => { const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status); return Buffer.from(await r.arrayBuffer()); };
+  const img = async (kind, id, field, v, url) => {
+    if (url) return fetchBuf(url);
+    const r = await album.image(kind, id, field, v);
+    if (!r) throw new Error('missing');
+    return readFileSync(r.file);
+  };
+  const extFromUrl = (url, r) => {
+    if (url) { const m = /\.(png|webp|gif|jpe?g)(\?|$)/i.exec(url); if (m) return m[1].toLowerCase().replace('jpeg', 'jpg'); }
+    return r && r.type === 'image/png' ? 'png' : r && r.type === 'image/webp' ? 'webp' : 'jpg';
+  };
   const count = {}, entries = [];
-  for (const [label, field] of extras) {
-    const r = await album.image('event', e.id, field, e.write_date);
-    entries.push({ name: `${label}-${e.slug}.${ext(r)}`, data: () => img('event', e.id, field, e.write_date), created: now() });
+  for (const [label, field, cldUrl] of extras) {
+    const r = cldUrl ? null : await album.image('event', e.id, field, e.write_date);
+    entries.push({ name: `${label}-${e.slug}.${extFromUrl(cldUrl, r)}`, data: () => img('event', e.id, field, e.write_date, cldUrl), created: now() });
   }
-  for (const it of posters) entries.push({ name: `anh-bia-${slug(it.name) || it.id}.jpg`, data: () => img('item', it.id, 'poster', it.write_date), created: now() });
+  for (const it of posters) {
+    entries.push({ name: `anh-bia-${slug(it.name) || it.id}.jpg`, data: () => img('item', it.id, 'poster', it.write_date, it.poster_url), created: now() });
+  }
   for (const { m, p } of list) {
     const folder = safeName(p.name || 'Chung'), n = (count[folder] = (count[folder] || 0) + 1), base = folder + '/' + e.slug + '-' + String(n).padStart(3, '0');
     entries.push(p.type === 'video'
       ? { name: base + '.' + ((m.video_filename || '').split('.').pop().toLowerCase() || 'mp4'), data: () => album.videoData(m.id), created: p.created }
-      : { name: base + '.jpg', data: () => img('media', m.id, 'image', m.write_date), created: p.created });
+      : { name: base + '.jpg', data: () => img('media', m.id, 'image', m.write_date, m.cloudinary_url), created: p.created });
   }
   /* định dạng zip thường chỉ chứa được < 4 GB: báo trước thay vì gửi file hỏng */
   const big = list.reduce((t, { m }) => t + sizeOf(m.video_file), 0);

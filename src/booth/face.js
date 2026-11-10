@@ -7,10 +7,11 @@
 let FL = null;
 let state = 0;   /* 0 chưa nạp, 1 đang nạp, 2 sẵn sàng, -1 lỗi */
 let ts = 1;      /* mốc thời gian cho detectForVideo: phải luôn tăng */
+let isDetecting = false; /* Khóa bảo vệ tránh gọi chồng chéo */
 const subs = new Set();
 
 const IS_MOBILE = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-const DETECT_SHORT_EDGE = IS_MOBILE ? 240 : 320;
+const DETECT_SHORT_EDGE = IS_MOBILE ? 240 : 280;
 
 const NOTE_LOAD = 'Đang tải bộ nhận diện khuôn mặt (lần đầu khoảng 13 MB)…';
 const NOTE_FAIL = 'Máy này chưa nhận diện được khuôn mặt nên làm đẹp theo toàn ảnh, chưa tô son được.';
@@ -33,7 +34,7 @@ export function faceLoad(done) {
   state = 1; note(NOTE_LOAD);
   const base = new URL('/assets/mp/', location.href).href;
   const bundle = base + 'vision_bundle.mjs';
-  const maxFaces = IS_MOBILE ? 3 : 5;
+  const maxFaces = IS_MOBILE ? 3 : 4;
   import(/* @vite-ignore */ bundle)
     .then(M => M.FilesetResolver.forVisionTasks(base + 'wasm').then(fs => {
       const mk = d => M.FaceLandmarker.createFromOptions(fs, {
@@ -48,6 +49,16 @@ export function faceLoad(done) {
     }))
     .then(fl => { FL = fl; state = 2; note(''); if (done) done(true); })
     .catch(() => { state = -1; note(NOTE_FAIL); if (done) done(false); });
+}
+
+// Tự động nạp ngầm khi trình duyệt rảnh rỗi (Preload on idle) để khi bấm filter không bị đơ 2-5s
+if (typeof window !== 'undefined') {
+  const pre = () => { if (state === 0) faceLoad(); };
+  if ('requestIdleCallback' in window) {
+    window.requestIdleCallback(pre, { timeout: 3000 });
+  } else {
+    setTimeout(pre, 1500);
+  }
 }
 
 let offscreenCanvas = null;
@@ -82,11 +93,12 @@ function getElementDims(el) {
 
 /** Dò mặt trên khung hình el (video, ảnh hoặc canvas) → kết quả MediaPipe ({faceLandmarks, faces}) */
 export function faceDetect(el, now, skipFormat = false) {
-  if (!FL || state !== 2 || !el) return null;
+  if (!FL || state !== 2 || !el || isDetecting) return null;
+  isDetecting = true;
   ts = Math.max(ts + 1, Math.round(now));
 
   const { w, h } = getElementDims(el);
-  if (w < 2 || h < 2) return null;
+  if (w < 2 || h < 2) { isDetecting = false; return null; }
 
   let target = el;
   const isImg = el instanceof HTMLImageElement || (el.tagName && el.tagName.toUpperCase() === 'IMG');
@@ -111,6 +123,7 @@ export function faceDetect(el, now, skipFormat = false) {
 
   try {
     const res = FL.detectForVideo(target, ts);
+    isDetecting = false;
     if (!res) return null;
     if (skipFormat) return res;
     return {
@@ -118,6 +131,7 @@ export function faceDetect(el, now, skipFormat = false) {
       faces: formatFaceLandmarks(res),
     };
   } catch (err) {
+    isDetecting = false;
     console.warn('[faceDetect] Lỗi nhận diện khung hình:', err);
     return null;
   }

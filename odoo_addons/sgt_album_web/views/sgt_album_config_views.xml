@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="sgt_album_config_view_form" model="ir.ui.view">
+        <field name="name">sgt.album.config.form</field>
+        <field name="model">sgt.album.config</field>
+        <field name="arch" type="xml">
+            <form string="Cloudinary Configuration">
+                <sheet>
+                    <div class="alert alert-info mb-3" role="status">
+                        <i class="fa fa-cloud-upload me-2" title="Cloudinary"/>
+                        <b>Lưu trữ đám mây Cloudinary:</b> Toàn bộ ảnh và video của sự kiện sẽ được tải trực tiếp lên Cloudinary
+                        thay vì lưu trong database / filestore của Odoo.
+                    </div>
+                    <group string="Cloudinary API Credentials">
+                        <field name="cloudinary_cloud_name" placeholder="e.g. dxyz12345"/>
+                        <field name="cloudinary_api_key" placeholder="e.g. 123456789012345"/>
+                        <field name="cloudinary_api_secret" password="True" placeholder="••••••••••••••"/>
+                        <field name="cloudinary_folder" placeholder="sgt_album"/>
+                    </group>
+                </sheet>
+                <footer>
+                    <button name="action_save" string="Save" type="object" class="btn-primary" data-hotkey="s"/>
+                    <button name="action_test_connection" string="Test Connection" type="object" class="btn-secondary" icon="fa-plug"/>
+                    <button name="action_migrate_existing" string="Migrate DB Media to Cloudinary" type="object"
+                            class="btn-secondary" icon="fa-cloud-upload"
+                            confirm="Chuyển toàn bộ ảnh và video cũ đang lưu trong database/filestore lên Cloudinary và giải phóng dung lượng database?"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_sgt_album_config" model="ir.actions.act_window">
+        <field name="name">Cloudinary Configuration</field>
+        <field name="res_model">sgt.album.config</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <!-- Tích hợp trực tiếp vào màn hình Settings (Cài đặt) chung của Odoo (res.config.settings)
+         mà không phụ thuộc vào việc phải restart Python process của Odoo -->
+    <record id="res_config_settings_view_form_sgt_album" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.inherit.sgt.album.web</field>
+        <field name="model">res.config.settings</field>
+        <field name="priority" eval="90"/>
+        <field name="inherit_id" ref="base.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form" position="inside">
+                <app data-string="Photo Album" string="Photo Album" name="sgt_album_web" logo="/sgt_album_web/static/description/icon.png">
+                    <block title="Cloudinary Storage (Lưu trữ Ảnh &amp; Video)" name="sgt_album_cloudinary_setting_container">
+                        <setting id="sgt_cloudinary_config_setting"
+                                 string="Tài khoản Cloudinary (Cloud Name, API Key, API Secret)"
+                                 help="Quản lý khoá kết nối Cloudinary để lưu toàn bộ ảnh và video sự kiện trên đám mây thay vì lưu trong database Odoo.">
+                            <div class="mt8">
+                                <button name="%(sgt_album_web.action_sgt_album_config)d"
+                                        type="action"
+                                        string="Cấu hình Cloudinary (Nhập Key &amp; Kiểm tra kết nối)"
+                                        class="btn-primary"
+                                        icon="fa-cloud-upload"/>
+                            </div>
+                        </setting>
+                    </block>
+                </app>
+            </xpath>
+        </field>
+    </record>
+</odoo>
+

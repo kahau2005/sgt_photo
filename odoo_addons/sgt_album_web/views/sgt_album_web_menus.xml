@@ -15,6 +15,8 @@
               action="action_sgt_album_gallery" sequence="20"/>
     <menuitem id="menu_sgt_album_config" name="Configuration" parent="menu_sgt_album_web_root"
               groups="group_sgt_album_web_admin" sequence="90"/>
+    <menuitem id="menu_sgt_album_cloudinary_config" name="Cloudinary Settings" parent="menu_sgt_album_config"
+              action="action_sgt_album_config" sequence="5"/>
     <menuitem id="menu_sgt_album_hall" name="Halls" parent="menu_sgt_album_config"
               action="action_sgt_album_hall" sequence="10"/>
 

@@ -31,7 +31,7 @@ const painter = img => (c, a, round) => {
   c.restore();
 };
 
-function Deck({ photo, title }) {
+function Deck({ photo, title, event }) {
   const refs = useRef([]);
   const [front, setFront] = useState(0);
   const [hold, setHold] = useState(false);
@@ -41,12 +41,13 @@ function Deck({ photo, title }) {
     let img = null, dead = false;
     const draw = () => {
       if (dead) return;
-      const info = frameInfo(title);
+      const info = frameInfo(event ? { ...event, useEventDate: true } : title);
       refs.current.forEach((cv, i) => { if (cv) drawFrame(cv.getContext('2d'), CW, CH, FR[i][0], painter(img), info); });
     };
     draw();
     loadArt(draw);
-    if (document.fonts && document.fonts.load) Promise.all(FONTS.map(f => document.fonts.load(f, VI + ' ' + (title || '')))).then(draw, () => {});
+    const fontText = (event && event.name) || title || '';
+    if (document.fonts && document.fonts.load) Promise.all(FONTS.map(f => document.fonts.load(f, VI + ' ' + fontText))).then(draw, () => {});
     if (photo) {
       const im = new Image();
       im.decoding = 'async';
@@ -54,7 +55,7 @@ function Deck({ photo, title }) {
       im.src = photo;
     }
     return () => { dead = true; };
-  }, [photo, title]);
+  }, [photo, title, event]);
 
   /* tự đưa tấm kế tiếp lên trước (dừng khi rê chuột vào, khi giảm chuyển động hoặc chế độ hiệu ứng nhẹ) */
   useEffect(() => {
@@ -81,11 +82,11 @@ function Deck({ photo, title }) {
   );
 }
 
-export default function PhotoSection({ onOpen, photo, title }) {
+export default function PhotoSection({ onOpen, photo, title, event }) {
   return (
     <section className="section ptz-sec" id="chup-anh" aria-labelledby="ptzT">
       <div className="wrap ptz">
-        <Deck photo={photo} title={title} />
+        <Deck photo={photo} title={title} event={event} />
         <div className="copy">
           <p className="eyebrow dark rv">Photo booth</p>
           <h2 className="rv-f" id="ptzT">Bấm máy cùng {BRAND.name}</h2>

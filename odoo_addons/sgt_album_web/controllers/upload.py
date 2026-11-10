@@ -1,17 +1,11 @@
 # -*- coding: utf-8 -*-
 """Chunked upload of photos / videos into a visit's album (the "Upload" button of the album kanban).
 
-Why: the standard Binary field sends the whole file base64-encoded (+33%) in ONE JSON request, with no progress,
-held in memory on both sides, and Odoo refuses requests above 128 MiB, so large phone videos are slow or fail.
-Here the browser sends the file in 8 MiB multipart chunks (a few in parallel, retried on error); each chunk is
-written to a temporary folder inside the filestore (the one place Odoo is sure to be allowed to write, and on the same disk,
-so the finished video is moved, not copied). On "finish" the chunks are joined while hashing, and:
-- a video is moved straight into the filestore and linked as the media's video_file attachment
-  (never loaded into memory, so files of several GB are fine);
-- a photo is read and stored in the image field (downscaled to 2560px by the field).
+The browser sends the file in 8 MiB multipart chunks (a few in parallel, retried on error); each chunk is
+written to a temporary folder. On "finish" the chunks are joined and uploaded directly to Cloudinary
+(using 20 MiB chunked upload for large videos, and auto-downscaling for oversized images), then only the
+Cloudinary URL, public_id, and dimensions are stored on sgt.album.media. Temporary files are removed immediately.
 """
-import base64
-import hashlib
 import logging
 import os
 import re
@@ -24,6 +18,8 @@ from odoo import http
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.http import request
 from odoo.tools import config
+
+from ..models.sgt_album_cloudinary import upload_file_path
 
 _logger = logging.getLogger(__name__)
 
@@ -136,8 +132,6 @@ class SgtAlbumUpload(http.Controller):
             os.makedirs(folder, exist_ok=True)
             part = os.path.join(folder, '%06d.part' % i)
             tmp = part + '.tmp'
-            # Odoo 19 patches FileStorage.save() to accept only open files (not paths): copy the stream ourselves,
-            # stopping as soon as the chunk is larger than allowed
             got = 0
             with open(tmp, 'wb') as out:
                 for block in iter(lambda: chunk.stream.read(1024 * 1024), b''):
@@ -172,13 +166,11 @@ class SgtAlbumUpload(http.Controller):
             if not all(os.path.isfile(p) for p in parts):
                 raise UserError('%s: some parts are missing, please upload it again.' % name)
 
-            # join the chunks into one file while computing its sha1 (the filestore name)
-            joined, sha, got = os.path.join(folder, 'file'), hashlib.sha1(), 0
+            joined, got = os.path.join(folder, 'file'), 0
             with open(joined, 'wb') as out:
                 for p in parts:
                     with open(p, 'rb') as f:
                         for block in iter(lambda: f.read(1024 * 1024), b''):
-                            sha.update(block)
                             out.write(block)
                             got += len(block)
             if got != expected:
@@ -189,42 +181,24 @@ class SgtAlbumUpload(http.Controller):
             if taken:
                 vals['taken_at'] = taken
             try:
+                rtype = 'video' if kind == 'video' else 'image'
+                subfolder = event.slug or str(event.id)
+                info = upload_file_path(
+                    request.env, joined, filename=name, resource_type=rtype, subfolder=subfolder
+                )
+                vals.update({
+                    'cloudinary_url': info['url'],
+                    'cloudinary_public_id': info['public_id'],
+                    'width': info['width'],
+                    'height': info['height'],
+                })
                 if kind == 'photo':
-                    with open(joined, 'rb') as f:
-                        vals['image'] = base64.b64encode(f.read())
                     vals['source_file'] = name
-                    media = request.env['sgt.album.media'].create(vals)
                 else:
                     vals['video_filename'] = name
-                    media = request.env['sgt.album.media'].with_context(sgt_album_upload=True).create(vals)
-                    self._attach_video(media, joined, name, mimetype, sha.hexdigest(), got)
+                media = request.env['sgt.album.media'].with_context(skip_cloudinary_intercept=True).create(vals)
             finally:
                 shutil.rmtree(folder, ignore_errors=True)
                 _cleanup()
-            return {'id': media.id, 'type': kind}
+            return {'id': media.id, 'type': kind, 'url': media.cloudinary_url}
         return self._reply(run)
-
-    def _attach_video(self, media, path, name, mimetype, checksum, size):
-        """Link the joined file to media.video_file without reading it into memory: move it into the filestore under
-        its sha1 name (as Odoo itself stores files), then create the attachment row pointing to it."""
-        Att = request.env['ir.attachment'].sudo()
-        mimetype = mimetype if (mimetype or '').startswith('video/') else 'video/quicktime' if name.lower().endswith('.mov') else 'video/mp4'
-        vals = {'name': name, 'res_model': media._name, 'res_field': 'video_file', 'res_id': media.id, 'type': 'binary', 'mimetype': mimetype}
-        if Att._storage() != 'file':
-            with open(path, 'rb') as f:
-                Att.create(dict(vals, raw=f.read()))
-            return
-        fname = checksum[:2] + '/' + checksum
-        full = Att._full_path(fname)
-        os.makedirs(os.path.dirname(full), exist_ok=True)
-        Att._mark_for_gc(fname)   # if the transaction rolls back, the garbage collector removes the orphan file
-        if os.path.isfile(full):
-            os.remove(path)       # same content already in the filestore
-        else:
-            shutil.move(path, full)
-        att = Att.create(vals)    # create() always resets store_fname / file_size / checksum, so set them directly
-        request.env.cr.execute(
-            'UPDATE ir_attachment SET store_fname = %s, file_size = %s, checksum = %s, db_datas = NULL WHERE id = %s',
-            (fname, size, checksum, att.id))
-        att.invalidate_recordset(['store_fname', 'file_size', 'checksum', 'db_datas', 'raw', 'datas'])
-        media.invalidate_recordset(['video_file'])

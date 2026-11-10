@@ -1,4 +1,6 @@
 id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_sgt_album_config_user,sgt.album.config user,model_sgt_album_config,group_sgt_album_web_user,1,0,0,0
+access_sgt_album_config_admin,sgt.album.config admin,model_sgt_album_config,group_sgt_album_web_admin,1,1,1,1
 access_sgt_album_hall_user,sgt.album.hall user,model_sgt_album_hall,group_sgt_album_web_user,1,0,0,0
 access_sgt_album_hall_admin,sgt.album.hall admin,model_sgt_album_hall,group_sgt_album_web_admin,1,1,1,1
 access_sgt_album_event_user,sgt.album.event user,model_sgt_album_event,group_sgt_album_web_user,1,0,0,0

@@ -102,14 +102,20 @@ export default function HomePage() {
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
-  const [booth, setBooth] = useState({ open: false, mode: 'camera', seq: 0 });
+  const [booth, setBooth] = useState({ open: false, mode: 'camera', seq: 0, eventId: '' });
   const gridRef = useRef(null);
   useCardTilt(gridRef, '.ev-card');
-  const openBooth = useCallback(mode => setBooth(b => ({ open: true, mode, seq: b.seq + 1 })), []);
+  const openBooth = useCallback((mode, eventId = '') => setBooth(b => ({ open: true, mode, seq: b.seq + 1, eventId: eventId || b.eventId || '' })), []);
   const closeBooth = useCallback(() => setBooth(b => (b.open ? { ...b, open: false } : b)), []);
-  /* đến từ nút chụp nổi ở trang khác (/?chup=1): mở máy ảnh ngay */
+  /* đến từ nút chụp nổi ở trang khác (/?chup=1&su-kien=<slug>): mở máy ảnh ngay với đúng sự kiện */
   useEffect(() => {
-    if (new URLSearchParams(location.search).get('chup') === '1') { setParam('chup', null); openBooth('camera'); }
+    const sp = new URLSearchParams(location.search);
+    if (sp.get('chup') === '1') {
+      const evSlug = sp.get('su-kien') || '';
+      setParam('chup', null);
+      if (evSlug) setParam('su-kien', null);
+      openBooth('camera', evSlug);
+    }
   }, [openBooth]);
 
   const load = useCallback(() => jget('/api/su-kien').then(r => { setEvents(r.events); setFailed(false); }, () => setFailed(true)), []);
@@ -123,8 +129,9 @@ export default function HomePage() {
   const list = events || [];
   const upcoming = events ? nextEvent(events) : null;
   const live = events ? liveEvent(events) : null;   /* buổi đang diễn ra hôm nay: tên in lên khung ảnh của photo booth */
-  /* ảnh mẫu cho 3 khung minh hoạ của photo booth: ảnh tập thể mới nhất, không có thì ảnh bìa */
-  const sample = useMemo(() => { const e = list.find(x => x.group) || list.find(x => x.cover); return e ? (e.group ? e.group.thumb : e.cover) : null; }, [list]);
+  /* sự kiện mẫu cho 3 khung minh hoạ của photo booth: ưu tiên buổi đang diễn ra có ảnh, không có thì buổi mới nhất có ảnh tập thể / ảnh bìa */
+  const sampleEvent = useMemo(() => (live && (live.group || live.cover) ? live : list.find(x => x.group) || list.find(x => x.cover) || live || null), [list, live]);
+  const sample = useMemo(() => (sampleEvent ? (sampleEvent.group ? sampleEvent.group.thumb : sampleEvent.cover) : null), [sampleEvent]);
   const years = useMemo(() => [...new Set(list.map(e => e.start.slice(0, 4)))].sort().reverse(), [list]);
   const halls = useMemo(() => [...new Set(list.flatMap(hallsOf))].sort((a, b) => a.localeCompare(b, 'vi')), [list]);
   const stats = useMemo(() => ({
@@ -290,7 +297,7 @@ export default function HomePage() {
         </section>
       ) : null}
 
-      <PhotoSection onOpen={openBooth} photo={sample} title={live ? live.name : ''} />
+      <PhotoSection onOpen={openBooth} photo={sample} title={live ? live.name : ''} event={sampleEvent} />
 
       {admin ? (
         <section className="section alt" id="quan-tri">
@@ -327,7 +334,7 @@ export default function HomePage() {
       <Viewfinder />
       <CameraFab onClick={() => openBooth('camera')} />
       <Booth open={booth.open} mode={booth.mode} seq={booth.seq} title={live ? live.name : ''} onClose={closeBooth} say={say}
-        events={list} live={live} onShared={() => load()} />
+        events={list} live={live} initialEventId={booth.eventId} onShared={() => load()} />
       <Toast st={toast} />
     </>
   );
