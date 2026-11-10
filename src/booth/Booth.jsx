@@ -23,6 +23,7 @@ import { sfx } from "./sfx.js";
 import Icon from "../ui/Icon.jsx";
 import { LoginForm } from "../ui/Chrome.jsx";
 import { useAuth, refreshAuth } from "../lib/auth.js";
+import { useWheelScrollX } from "../lib/wheelScrollX.js";
 import { GEN_ERR, NET_ERR, PAGE } from "../lib/api.js";
 import { BRAND } from "../config.js";
 
@@ -228,7 +229,11 @@ export default function Booth({
     pickRef = useRef(null),
     closeRef = useRef(null),
     btRef = useRef(null),
-    brRef = useRef(null);
+    brRef = useRef(null),
+    fxRowRef = useRef(null),
+    fltRowRef = useRef(null),
+    fltRef = useRef(null),
+    cardsRef = useRef(null);
   const [sheet, setSheet] = useState(false);
   /* bảng công cụ đang mở: 'frame' | 'beauty' | 'zoom' | '' (mặc định đóng hết cho khung ngắm sạch như app camera); more = mở rộng cột nút bên phải */
   const [panel, setPanel] = useState("");
@@ -247,6 +252,11 @@ export default function Booth({
     [events],
   );
   const [frameEvId, setFrameEvId] = useState("");
+  /* Trên desktop: lăn chuột (không cần giữ Shift) cuộn ngang các dải tràn ngang */
+  useWheelScrollX(fxRowRef);
+  useWheelScrollX(fltRowRef);
+  useWheelScrollX(fltRef);
+  useWheelScrollX(cardsRef);
 
   /* Tự động chọn sự kiện cho khung ảnh: ưu tiên sự kiện truyền từ URL (?su-kien=) → sự kiện đang diễn ra (live) → sự kiện gần nhất */
   useEffect(() => {
@@ -601,7 +611,12 @@ export default function Booth({
             </div>
 
             <div className="bx-effects" hidden={panel !== "effect"}>
-              <div className="bx-fx-row" role="listbox" aria-label="Chọn hiệu ứng AR & Filter">
+              <div
+                className="bx-fx-row"
+                role="listbox"
+                aria-label="Chọn hiệu ứng AR & Filter"
+                ref={fxRowRef}
+              >
                 {effectsList.map((ef) => {
                   const on = u.effect === ef.id;
                   const pct = dlProgress[ef.id];
@@ -749,6 +764,7 @@ export default function Booth({
                 role="listbox"
                 aria-label="Chọn hiệu ứng AR & Filter"
                 style={{ marginBottom: 10 }}
+                ref={fltRowRef}
               >
                 {effectsList.map((ef) => {
                   const on = u.effect === ef.id;
@@ -822,7 +838,7 @@ export default function Booth({
                   </button>
                 ) : null}
               </div>
-              <div className="bx-flt" role="listbox" aria-label="Bộ lọc màu">
+              <div className="bx-flt" role="listbox" aria-label="Bộ lọc màu" ref={fltRef}>
                 {FILTERS.map(([k, t, , sw]) => (
                   <button
                     key={k}
@@ -919,7 +935,7 @@ export default function Booth({
               </div>
               {/* thẻ mẫu: "Không" tắt mục; bấm mẫu là bật ở mức vừa phải rồi chỉnh tiếp bằng thanh cường độ */}
               {look && look.items ? (
-                <div className="bx-cards" role="listbox" aria-label="Mẫu">
+                <div className="bx-cards" role="listbox" aria-label="Mẫu" ref={cardsRef}>
                   <button
                     type="button"
                     role="option"

@@ -1488,6 +1488,13 @@ html.no-scroll {
 #booth .bx-fx-row::-webkit-scrollbar {
   display: none;
 }
+/* khi dải tràn ngang, dùng margin auto thay cho justify-content để phần tử đầu cuộn tới được (không bị cắt bên trái) */
+#booth .bx-fx-row > *:first-child {
+  margin-left: auto;
+}
+#booth .bx-fx-row > *:last-child {
+  margin-right: auto;
+}
 #booth .bx-fx-bubble {
   display: flex;
   flex-direction: column;
