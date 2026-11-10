@@ -959,6 +959,16 @@ app.get(
 );
 
 /* ---------- Ảnh / video từ Odoo ---------- */
+app.get("/media/odoo/video/:id(\\d+)/poster", route(async (req, res) => {
+  try {
+    const file = await album.videoPoster(Number(req.params.id));
+    if (!file) return fail(res, 404, "Không tìm thấy thumbnail video.");
+    res.setHeader("Cache-Control", "private, max-age=3600");
+    res.type("image/jpeg").sendFile(file);
+  } catch {
+    fail(res, 503, "Chưa tạo được thumbnail video. Kiểm tra FFmpeg trên máy chủ.");
+  }
+}));
 app.get(
   "/media/odoo/video/:id(\\d+)",
   route(async (req, res) => {

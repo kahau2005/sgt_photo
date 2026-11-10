@@ -31,6 +31,7 @@ const ZoomImage = forwardRef(function ZoomImage({ it, onZoom, onNav, onClose }, 
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [nat, setNat] = useState(() => (it.w && it.h ? { w: it.w, h: it.h } : null));
   const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
   const T = useRef({ z: 1, x: 0, y: 0 }).current;
 
   /* kích thước vừa khung (ảnh nhỏ hơn khung thì giữ nguyên cỡ, không phóng mờ) */
@@ -131,7 +132,7 @@ const ZoomImage = forwardRef(function ZoomImage({ it, onZoom, onNav, onClose }, 
           y: e.clientY,
           tx: T.x,
           ty: T.y,
-          onImg: e.target === imgRef.current,
+          onImg: e.target === imgRef.current || e.target.classList?.contains("lb-ph"),
           moved: false,
           type: e.pointerType,
         };
@@ -245,22 +246,39 @@ const ZoomImage = forwardRef(function ZoomImage({ it, onZoom, onNav, onClose }, 
   return (
     <div className="lb-zoom" ref={wrapRef}>
       {/* ảnh nhỏ hiện ngay trong lúc chờ ảnh lớn tải */}
-      {nat && !loaded && it.thumb ? (
-        <img className="lb-ph" src={it.thumb} alt="" style={pos} draggable="false" />
+      {!loaded && it.thumb ? (
+        <img
+          className={"lb-ph" + (nat ? "" : " lb-preview-fit")}
+          src={it.thumb}
+          alt=""
+          style={pos}
+          draggable="false"
+          onLoad={(e) => {
+            if (!nat) setNat({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight });
+          }}
+        />
       ) : null}
       <img
         ref={imgRef}
         className={"lb-img" + (loaded ? " on" : "") + (nat ? "" : " measuring")}
         src={it.src}
+        decoding="async"
+        fetchPriority="high"
+        onError={() => setFailed(true)}
         alt={it.caption || "Ảnh của " + it.name}
         style={pos}
         draggable="false"
         onLoad={(e) => {
           const im = e.currentTarget;
-          if (!nat) setNat({ w: im.naturalWidth, h: im.naturalHeight });
+          setNat({ w: im.naturalWidth, h: im.naturalHeight });
           setLoaded(true);
         }}
       />
+      {!loaded ? (
+        <span className="lb-load-status" role="status">
+          {failed ? "Chưa tải được ảnh gốc. Đóng rồi mở lại để thử lại." : "Đang tải ảnh gốc…"}
+        </span>
+      ) : null}
     </div>
   );
 });
@@ -306,15 +324,10 @@ const Lightbox = forwardRef(function Lightbox(
     else if (cur >= list.length) setCur(list.length - 1);
   }, [list, cur, close]);
 
-  /* liên kết riêng + tải trước ảnh kế tiếp (video thì không) + đưa ảnh nhỏ đang xem vào giữa dải */
+  /* Liên kết riêng + đưa ảnh nhỏ đang xem vào giữa dải. Chỉ tải ảnh gốc đang mở. */
   useEffect(() => {
     if (!it) return;
     setParam("m", it.id);
-    const nx = many ? list[(cur + 1) % list.length] : null;
-    if (nx && nx.type !== "video") {
-      const im = new Image();
-      im.src = nx.src;
-    }
     const th = stripRef.current && stripRef.current.children[cur];
     if (th) th.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
   }, [it, cur, list, many]);
@@ -440,6 +453,7 @@ const Lightbox = forwardRef(function Lightbox(
             <div className="lb-video" key={it.id} onClick={onBackdrop}>
               <video
                 src={it.src}
+                poster={it.thumb || undefined}
                 controls
                 autoPlay
                 playsInline
@@ -512,7 +526,7 @@ const Lightbox = forwardRef(function Lightbox(
       </div>
 
       {/* dải ảnh nhỏ để chuyển nhanh (video: ô tối có ▶, không tải video) */}
-      {many ? (
+      {open && many ? (
         <div className="lb-strip" ref={stripRef} role="group" aria-label="Chọn ảnh / video">
           {list.map((p, i) => (
             <button
