@@ -170,12 +170,14 @@ void main() {
     float hairProtect = 1.0 - smoothstep(0.12, 0.36, lum(col));
     float effectiveSkin = skin * (1.0 - 0.70 * hairProtect);
 
-    // 2. Làm mịn da (High-Pass Frequency Separation)
+    // 2. Làm mịn da (High-Pass Frequency Separation) + Làm nét chi tiết mắt/tóc (Micro-Sharpening)
     if (uSm > 0.001) {
       vec3 hp = col - blur;
       float edge = clamp(length(hp) * 4.2, 0.0, 1.0);
-      float smoothWeight = effectiveSkin * uSm * 0.88 * (1.0 - edge * 0.85);
-      res = mix(col, blur + hp * 0.20, smoothWeight);
+      float smoothWeight = effectiveSkin * uSm * 0.85 * (1.0 - edge * 0.85);
+      vec3 smoothed = mix(col, blur + hp * 0.24, smoothWeight);
+      float detailMask = (1.0 - smoothWeight) * smoothstep(0.012, 0.12, length(hp));
+      res = smoothed + hp * (0.28 * detailMask);
     }
 
     // 3. Sáng da
@@ -399,17 +401,25 @@ export function createBeautyEngine() {
     }
   }
 
+  let lastEl = null;
+  let lastVidTime = -1;
+  let lastBlurRadius = -1;
+  let cachedBlurTex = null;
+
   function resize(w, h) {
     if (cw === w && ch === h) return;
     cw = w; ch = h;
     canvas.width = w; canvas.height = h;
+    lastVidTime = -1;
+    lastBlurRadius = -1;
   }
 
   function render(o) {
     if (!o) return null;
     const el = o.el || o.source;
     if (!el) return null;
-    if (el.tagName === 'VIDEO' && (el.readyState < 2 || !el.videoWidth || !el.videoHeight)) return null;
+    const isVid = el.tagName === 'VIDEO';
+    if (isVid && (el.readyState < 2 || !el.videoWidth || !el.videoHeight)) return null;
     if (el.tagName === 'IMG' && (!el.complete || !el.naturalWidth || !el.naturalHeight)) return null;
 
     try {
@@ -418,17 +428,29 @@ export function createBeautyEngine() {
       if (!W || !H || W < 2 || H < 2) return null;
       resize(W, H);
 
-      // 1. Tải frame camera/ảnh lên GPU
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, srcTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el);
+      const curVidTime = isVid ? el.currentTime : -1;
+      const frameChanged = !isVid || el !== lastEl || curVidTime !== lastVidTime;
 
-      // 2. Chỉ chạy Fast Dual-Pass Blur khi có bật Làm mịn da (sm) hoặc Rạng rỡ (gl)
+      // 1. Chỉ tải frame camera/ảnh lên GPU khi thực sự có khung hình mới (tránh upload trùng lặp ở 60Hz/120Hz khi camera 30fps)
+      if (frameChanged) {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, srcTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el);
+        lastEl = el;
+        lastVidTime = curVidTime;
+        lastBlurRadius = -1;
+      }
+
+      // 2. Chỉ chạy Fast Dual-Pass Blur khi có bật Làm mịn da (sm) hoặc Rạng rỡ (gl) và frame/bán kính thay đổi
       const sm = o.sm || 0, glVal = o.gl || 0;
       let texBlur = srcTex;
       if (sm > 0.001 || glVal > 0.001) {
         const blurRadius = Math.max(1.0, (W / 720) * (0.8 + sm * 0.8));
-        texBlur = blurPass.blur(srcTex, W, H, blurRadius);
+        if (frameChanged || Math.abs(blurRadius - lastBlurRadius) > 0.01 || !cachedBlurTex) {
+          cachedBlurTex = blurPass.blur(srcTex, W, H, blurRadius);
+          lastBlurRadius = blurRadius;
+        }
+        texBlur = cachedBlurTex;
       }
 
       // 3. Render Pass Chính (Làm mịn, sáng da, thon mặt, bộ lọc màu)

@@ -590,63 +590,80 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
     return out;
   }
 
-  /** Đọc kho dự phòng lưu trong bản ghi ẩn của sgt.album.event (dùng khi chưa restart Odoo container để nạp model sgt.album.filter) */
-  async function readFallbackFiltersStore() {
+  /** Đảm bảo có bản ghi cha chứa danh sách AR Filters trong Odoo và đọc từng dòng AR Filter từ sgt.album.event.item */
+  async function ensureFilterStoreEvent() {
     const rows = await odoo.call('sgt.album.event', 'search_read', [[['slug', '=', FILTER_STORE_SLUG]]], {
-      fields: ['id', 'description'], limit: 1, context: { active_test: false },
+      fields: ['id', 'name', 'active', 'description'], limit: 1, context: { active_test: false },
     });
-    if (!rows.length) return { storeId: 0, list: [] };
-    let list = [];
-    try {
-      const parsed = JSON.parse(rows[0].description || '[]');
-      if (Array.isArray(parsed)) list = parsed;
-    } catch (e) { /* bỏ qua */ }
-    return { storeId: rows[0].id, list };
+    if (rows.length) {
+      const storeId = rows[0].id;
+      const storeTitle = '✨ Kho Hiệu Ứng & AR Filters (Filter Studio)';
+      /* Tự động di chuyển dữ liệu JSON cũ trong description (nếu có) sang từng dòng bản ghi riêng biệt */
+      if (rows[0].description && rows[0].description.trim().startsWith('[')) {
+        try {
+          const oldList = JSON.parse(rows[0].description);
+          if (Array.isArray(oldList) && oldList.length) {
+            for (const f of oldList) {
+              const firstImgStk = (f.stickers || []).find(s => s && (s.url || s.src) && String(s.url || s.src).startsWith('http'));
+              await odoo.call('sgt.album.event.item', 'create', [{
+                event_id: storeId,
+                name: `${f.icon || '✨'} ${f.name || 'Bộ lọc SGT'}`,
+                organizer: f.id || ('filter_' + Date.now().toString(36)),
+                description: JSON.stringify(f, null, 2),
+                poster_url: firstImgStk ? (firstImgStk.url || firstImgStk.src) : false,
+                poster_public_id: firstImgStk ? (firstImgStk.public_id || false) : false,
+              }], { context: { skip_cloudinary_intercept: true } });
+            }
+          }
+        } catch (e) { /* bỏ qua */ }
+      }
+      if (!rows[0].active || rows[0].name !== storeTitle) {
+        await odoo.call('sgt.album.event', 'write', [[storeId], {
+          name: storeTitle,
+          organizer: 'Filter Studio (/filter)',
+          description: 'Danh sách các AR Filter & Hiệu ứng đã upload từ trang /filter (mỗi dòng bên dưới là 1 bộ lọc).',
+          active: true,
+        }], { context: { active_test: false } });
+      }
+      return storeId;
+    }
+    return odoo.call('sgt.album.event', 'create', [{
+      name: '✨ Kho Hiệu Ứng & AR Filters (Filter Studio)',
+      slug: FILTER_STORE_SLUG,
+      organizer: 'Filter Studio (/filter)',
+      description: 'Danh sách các AR Filter & Hiệu ứng đã upload từ trang /filter (mỗi dòng bên dưới là 1 bộ lọc).',
+      date_start: new Date().toISOString().slice(0, 10),
+      active: true,
+    }], { context: { active_test: false } });
   }
 
-  async function writeFallbackFiltersStore(storeId, list) {
-    const jsonStr = JSON.stringify(list);
-    if (storeId) {
-      await odoo.call('sgt.album.event', 'write', [[storeId], { description: jsonStr, active: false }], { context: { active_test: false } });
-    } else {
-      await odoo.call('sgt.album.event', 'create', [{
-        name: '[System] AR Filters Store',
-        slug: FILTER_STORE_SLUG,
-        date_start: '2000-01-01',
-        active: false,
-        description: jsonStr,
-      }], { context: { active_test: false } });
-    }
+  async function readFilterItemsFromOdoo() {
+    const storeId = await ensureFilterStoreEvent();
+    const items = await odoo.call('sgt.album.event.item', 'search_read', [[['event_id', '=', storeId]]], {
+      fields: ['id', 'name', 'organizer', 'description', 'poster_url', 'poster_public_id', 'write_date', 'create_date'],
+      order: 'sequence, id desc',
+      context: { active_test: false },
+    });
+    return items.map(it => {
+      let cfg = {};
+      try { cfg = JSON.parse(it.description || '{}'); } catch (e) { /* bỏ qua */ }
+      const rawTitle = String(it.name || cfg.name || 'Bộ lọc SGT').trim();
+      return {
+        ...cfg,
+        id: it.organizer || cfg.id || ('filter_' + it.id),
+        odooId: it.id,
+        name: cfg.name || rawTitle.replace(/^[^\w\p{L}]+\s*/u, '') || rawTitle,
+        icon: cfg.icon || '✨',
+        status: 'odoo',
+        updatedAt: it.write_date || it.create_date || cfg.updatedAt,
+      };
+    });
   }
 
   /** Lấy danh sách toàn bộ AR Filter từ Odoo */
   async function getFilters(fresh = false) {
     if (!fresh && filtersCache && Date.now() - filtersAt < 1500) return filtersCache;
-    let list = [];
-    try {
-      const rows = await odoo.call('sgt.album.filter', 'search_read', [[['active', '=', true]]], {
-        fields: ['id', 'name', 'code', 'icon', 'author_name', 'config_json', 'write_date', 'create_date'],
-        order: 'sequence, id desc',
-      });
-      list = rows.map(r => {
-        let cfg = {};
-        try { cfg = JSON.parse(r.config_json || '{}'); } catch (e) { /* bỏ qua */ }
-        return {
-          ...cfg,
-          id: r.code || cfg.id || ('filter_' + r.id),
-          odooId: r.id,
-          name: r.name || cfg.name || 'Bộ lọc SGT',
-          icon: r.icon || cfg.icon || '✨',
-          author: r.author_name || cfg.author || '',
-          status: 'odoo',
-          updatedAt: r.write_date || r.create_date || cfg.updatedAt,
-        };
-      });
-    } catch (e) {
-      /* Nếu model sgt.album.filter chưa được nạp trên máy chủ Odoo từ xa → đọc từ kho lưu trữ Odoo dự phòng */
-      const fb = await readFallbackFiltersStore();
-      list = fb.list.map(f => ({ ...f, status: 'odoo' }));
-    }
+    const list = await readFilterItemsFromOdoo();
     filtersCache = list;
     filtersAt = Date.now();
     return list;
@@ -672,35 +689,27 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
       status: 'odoo',
       updatedAt: new Date().toISOString(),
     };
-    const configJson = JSON.stringify(cleanFilter);
+    const configJson = JSON.stringify(cleanFilter, null, 2);
+    const firstImgStk = uploadedStickers.find(s => s && (s.url || s.src) && String(s.url || s.src).startsWith('http'));
 
-    try {
-      const existing = await odoo.call('sgt.album.filter', 'search_read', [[['code', '=', code]]], {
-        fields: ['id'], limit: 1, context: { active_test: false },
-      });
-      const vals = {
-        name,
-        code,
-        icon,
-        author_name: author,
-        config_json: configJson,
-        active: true,
-      };
-      if (user && user.uid) vals.uploaded_by = user.uid;
-      if (existing.length) {
-        await odoo.call('sgt.album.filter', 'write', [[existing[0].id], vals], { context: { skip_cloudinary_intercept: true } });
-        cleanFilter.odooId = existing[0].id;
-      } else {
-        const newId = await odoo.call('sgt.album.filter', 'create', [vals], { context: { skip_cloudinary_intercept: true } });
-        cleanFilter.odooId = newId;
-      }
-    } catch (e) {
-      /* Fallback lưu vào Odoo qua bản ghi ẩn nếu sgt.album.filter chưa nạp trong Python memory */
-      const fb = await readFallbackFiltersStore();
-      const idx = fb.list.findIndex(f => f.id === code);
-      if (idx >= 0) fb.list[idx] = cleanFilter;
-      else fb.list.unshift(cleanFilter);
-      await writeFallbackFiltersStore(fb.storeId, fb.list);
+    const storeId = await ensureFilterStoreEvent();
+    const existingItems = await odoo.call('sgt.album.event.item', 'search_read', [[['event_id', '=', storeId], ['organizer', '=', code]]], {
+      fields: ['id'], limit: 1, context: { active_test: false },
+    });
+    const itemVals = {
+      event_id: storeId,
+      name: `${icon} ${name}`,
+      organizer: code,
+      description: configJson,
+      poster_url: firstImgStk ? (firstImgStk.url || firstImgStk.src) : false,
+      poster_public_id: firstImgStk ? (firstImgStk.public_id || false) : false,
+    };
+    if (existingItems.length) {
+      await odoo.call('sgt.album.event.item', 'write', [[existingItems[0].id], itemVals], { context: { skip_cloudinary_intercept: true } });
+      cleanFilter.odooId = existingItems[0].id;
+    } else {
+      const newId = await odoo.call('sgt.album.event.item', 'create', [itemVals], { context: { skip_cloudinary_intercept: true } });
+      cleanFilter.odooId = newId;
     }
 
     filtersCache = null;
@@ -713,33 +722,21 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
     if (!cleanCode) return false;
     const publicIds = new Set();
 
-    try {
-      const existing = await odoo.call('sgt.album.filter', 'search_read', [[['code', '=', cleanCode]]], {
-        fields: ['id', 'config_json'], context: { active_test: false },
-      });
-      for (const r of existing) {
-        try {
-          const cfg = JSON.parse(r.config_json || '{}');
-          for (const stk of (cfg.stickers || [])) {
-            if (stk && stk.public_id) publicIds.add(stk.public_id);
-          }
-        } catch (e) { /* bỏ qua */ }
-      }
-      if (existing.length) {
-        await odoo.call('sgt.album.filter', 'unlink', [existing.map(r => r.id)]);
-      }
-    } catch (e) {
-      const fb = await readFallbackFiltersStore();
-      const target = fb.list.find(f => f.id === cleanCode);
-      if (target && Array.isArray(target.stickers)) {
-        for (const stk of target.stickers) {
+    const storeId = await ensureFilterStoreEvent();
+    const existing = await odoo.call('sgt.album.event.item', 'search_read', [[['event_id', '=', storeId], ['organizer', '=', cleanCode]]], {
+      fields: ['id', 'description', 'poster_public_id'], context: { active_test: false },
+    });
+    for (const r of existing) {
+      if (r.poster_public_id) publicIds.add(r.poster_public_id);
+      try {
+        const cfg = JSON.parse(r.description || '{}');
+        for (const stk of (cfg.stickers || [])) {
           if (stk && stk.public_id) publicIds.add(stk.public_id);
         }
-      }
-      const nextList = fb.list.filter(f => f.id !== cleanCode);
-      if (nextList.length !== fb.list.length) {
-        await writeFallbackFiltersStore(fb.storeId, nextList);
-      }
+      } catch (e) { /* bỏ qua */ }
+    }
+    if (existing.length) {
+      await odoo.call('sgt.album.event.item', 'unlink', [existing.map(r => r.id)]);
     }
 
     for (const pid of publicIds) {

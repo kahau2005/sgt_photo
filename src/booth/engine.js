@@ -46,7 +46,7 @@ export const RATIOS = { '3:4': [3, 4], '9:16': [9, 16], '1:1': [1, 1] };
 const RATIO_ORDER = ['9:16', '3:4', '1:1'];
 const mq = q => (typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(q) : null);
 const TOUCH = !!(mq('(pointer: coarse)') && mq('(pointer: coarse)').matches), LANDQ = mq('(orientation: landscape)');
-const PREVIEW_SHORT = 480, VIDEO_SHORT = TOUCH ? 720 : 1080, MIN_SHORT = 1080, MAX_LONG = TOUCH ? 1920 : 3200;
+const PREVIEW_SHORT = 720, VIDEO_SHORT = 720, MIN_SHORT = 1080, MAX_LONG = TOUCH ? 1920 : 3200;
 /** Nhãn tỉ lệ theo chiều đang chọn: '3:4' ngang → '4:3' */
 export const ratioLabel = (r, land) => (land && r !== '1:1' ? r.split(':').reverse().join(':') : r);
 export const MAX_REC = 60;   /* giây quay tối đa */
@@ -223,17 +223,22 @@ export function createBoothEngine() {
     }
   }
 
-  /* máy yếu: nếu khung xem trước chậm (<~25 khung/giây) thì tự hạ độ phân giải xử lý, ảnh chụp vẫn xử lý ở độ phân giải đầy đủ */
+  /* giữ độ phân giải khung xem trước sắc nét chuẩn Full HD (chỉ giảm nhẹ xuống tối thiểu 0.85 nếu máy thực sự quá yếu < 18fps liên tục, và tự hồi phục về 1.0) */
   function perf() {
     const t = performance.now();
     if (S.lt) {
-      const d = Math.min(200, t - S.lt);
-      S.la = S.la * 0.9 + d * 0.1;
-      if (++S.ln > 24 && S.la > 40 && S.q > 0.45) { S.q = Math.max(0.45, S.q - 0.15); S.ln = 0; S.la = 28; }
+      const rawD = t - S.lt;
+      if (rawD < 120) {
+        S.la = S.la * 0.9 + rawD * 0.1;
+        if (++S.ln > 36) {
+          if (S.la > 55 && S.q > 0.85) { S.q = Math.max(0.85, +(S.q - 0.05).toFixed(2)); S.ln = 0; S.la = 32; }
+          else if (S.la < 24 && S.q < 1) { S.q = Math.min(1, +(S.q + 0.05).toFixed(2)); S.ln = 0; }
+        }
+      }
     }
     S.lt = t;
   }
-  /* WebGL làm đẹp (beautyGL.js): điểm mốc lấy thẳng từ lần dò trên khung đang vẽ; tắt hết hiệu ứng thì trả thẳng nguồn video (Zero-Copy) */
+  /* WebGL làm đẹp (beautyGL.js): xử lý trực tiếp ở độ phân giải gốc của luồng camera (giống hệt trang /filter) để hình ảnh sắc nét tối đa */
   function glPrep(src, preview, need) {
     const B = S.B, bon = S.beautyOn;
     const sm = bon ? (B.smooth || 0) / 100 : 0;
@@ -252,9 +257,10 @@ export function createBoothEngine() {
     const still = src.el === S.src, F = S.faces;
     for (let i = 0; i < F.length; i++) F[i].cur = F[i].p;
     if (still && !S.src._stId) S.src._stId = ++stillId;
-    /* xử lý đúng cỡ sẽ vẽ ra (need = bề rộng ảnh trên khung), giới hạn 540p trên mobile preview để GPU di động đạt 60fps */
-    const maxPrevW = TOUCH ? 540 : 960;
-    const ow = Math.max(64, Math.min(src.w, preview ? maxPrevW : MAX_LONG, Math.round(need * (preview ? S.q : 1)))), oh = Math.round(ow * src.h / src.w), g = glLook(S.look);
+    /* Giữ nguyên độ phân giải HD gốc của camera (tối đa 1280px khi preview) để vừa sắc nét vừa đạt 60 FPS mượt mà */
+    const maxPrevW = TOUCH ? 720 : 1280;
+    const targetW = Math.max(src.w, Math.round(need));
+    const ow = Math.max(64, Math.min(src.w, preview ? maxPrevW : MAX_LONG, Math.round(targetW * (preview ? S.q : 1)))), oh = Math.round(ow * src.h / src.w), g = glLook(S.look);
     const cv = glRender({
       el: src.el, w: src.w, h: src.h, still, key: still ? S.src._stId : 0, ow, oh, faces: faceState() === 2 ? F : [], ver: S.faceVer,
       sm, br, ro, gl, eyes, slim, lip,
@@ -296,11 +302,14 @@ export function createBoothEngine() {
       /* máy không chạy WebGL: bộ lọc màu bằng CSS filter của canvas (nếu trình duyệt hỗ trợ) */
       const css = !usedGL && S.fltM && 'filter' in c ? filterCss(S.flt, S.fltA / 100) : '';
       if (css && css !== 'none') c.filter = css;
+      c.imageSmoothingEnabled = true;
+      c.imageSmoothingQuality = 'high';
       c.drawImage(s2.el, gx, gy, dw, dh);
       if (css && css !== 'none') c.filter = 'none';
       if (!usedGL && S.beautyOn) applyBeauty(S, c, s2, gx, gy, dw, dh, area);
-      /* trang điểm (má hồng, chi tiết mắt, lông mày, tạo khối, quầng thâm) bám theo điểm mốc khuôn mặt */
-      if (S.beautyOn && faceState() === 2 && S.faces.length && hasMakeup(S.B)) {
+      /* trang điểm 2D (chỉ chạy khi có bật phấn mắt / mắt cười / tạo khối / quầng thâm, hoặc khi máy không dùng được WebGL cho má hồng) */
+      const need2DMakeup = !usedGL ? hasMakeup(S.B) : ((S.B.shadow || 0) > 0 || (S.B.aegyo || 0) > 0 || (S.B.contour || 0) > 0 || (S.B.eyebag || 0) > 0);
+      if (S.beautyOn && faceState() === 2 && S.faces.length && need2DMakeup) {
         drawMakeup(c, S.faces, { x: gx, y: gy, w: dw, h: dh }, S.B, { eyes: usedGL ? S.B.eyes / 100 : 0, slim: usedGL ? S.B.slim / 100 : 0, skipBlush: usedGL }, resolveLook(S.look));
       }
       /* Hiệu ứng AR Stickers (Saigon Trade hoặc bộ lọc tự tạo) */
@@ -444,26 +453,20 @@ export function createBoothEngine() {
       return;
     }
     const my = S.camSeq, base = S.dev ? { deviceId: { exact: S.dev } } : { facingMode: S.facing };
-    const vc = (w, h) => ({ width: { ideal: w }, height: { ideal: h }, ...base });
-    /* Khung dọc: xin camera dọc 3:4 (cảm biến 4:3 của điện thoại xoay dọc, không mất hai bên; 9:16 và 1:1 cắt từ đó như app camera).
-       Khung ngang: xin 4:3 hoặc 16:9 ngang. Máy tính: Chrome/Edge tự cắt webcam về đúng tỉ lệ khi có aspectRatio.
-       Thử lần lượt: tỉ lệ mềm, tỉ lệ bắt buộc, cuối cùng lấy khung có sẵn. Luồng sai chiều (dọc / ngang) bị bỏ để thử cách tiếp theo. */
-    const key = camKey(), CAM = TOUCH
-      ? { P43: [960, 1280], L43: [1280, 960], P169: [720, 1280], L169: [1280, 720] }
-      : { P43: [1440, 1920], L43: [1920, 1440], P169: [1080, 1920], L169: [1920, 1080] };
+    const vc = (w, h) => ({ width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30 }, ...base });
+    const key = camKey(), CAM = { P43: [960, 1280], L43: [1280, 960], P169: [720, 1280], L169: [1280, 720] };
     const [iw, ih] = CAM[key], want = iw / ih, sensor = key.endsWith('169') ? 16 / 9 : 4 / 3;
     const vcA = (w, h, a, exact) => ({ ...vc(w, h), aspectRatio: exact ? { exact: a } : { ideal: a } });
-    /* Điện thoại: camera trả khung theo chiều cảm biến (ngang) rồi trình duyệt tự xoay theo chiều cầm máy, và getSettings() có thể báo
-       kích thước chưa xoay. Nên xin đúng chế độ cảm biến 4:3 (hoặc 16:9 khi quay) theo chiều ngang, chỉ kiểm tra tỉ lệ, không ép cắt khung
-       (aspectRatio exact sẽ cắt bớt hai bên → hình bị "zoom"). Máy tính: webcam ngang, khung dọc buộc phải cắt từ webcam. */
+    /* Xin chuẩn HD 720p @ 30fps (giống hệt trang /filter) để phần cứng webcam luôn đạt 30/60 FPS mượt nhất,
+       kết hợp GPU Micro-Sharpening trong shader để hình ảnh sắc nét mà không bị tụt FPS của chế độ MJPEG 1080p. */
     const tries = TOUCH
       ? [vcA(Math.max(iw, ih), Math.min(iw, ih), sensor, false), vcA(iw, ih, want, false), vc(iw, ih)]
-      : [vcA(iw, ih, want, false), vcA(iw, ih, want, true), vc(iw, ih)];
+      : [vc(1280, 720), base];
     const fits = st => {
+      if (!TOUCH) return true;
       const t = st.getVideoTracks()[0], q = t && t.getSettings ? t.getSettings() : {};
       if (!q.width || !q.height) return true;
-      if (TOUCH) return Math.abs(Math.max(q.width, q.height) / Math.min(q.width, q.height) - sensor) < 0.08;
-      return key[0] === 'P' ? q.height >= q.width * 1.15 : q.width >= q.height * 1.15;
+      return Math.abs(Math.max(q.width, q.height) / Math.min(q.width, q.height) - sensor) < 0.08;
     };
     S.camKey = key;
     const tryOpen = i => md.getUserMedia({ video: tries[i], audio: false }).then(s => {
@@ -526,7 +529,7 @@ export function createBoothEngine() {
           if (S.resUrl) URL.revokeObjectURL(S.resUrl);
           S.resUrl = URL.createObjectURL(b);
           set({ res: true, resUrl: S.resUrl, resKind: 'photo' });
-        }, 'image/jpeg', 0.92);
+        }, 'image/jpeg', 0.95);
       });
     });
   }
@@ -535,7 +538,7 @@ export function createBoothEngine() {
   function open(mode, seq) {
     loadArt();
     if (faceState() === 0) faceLoad();
-    S.open = true; S.info = frameInfo(S.title); set({ res: false });
+    S.open = true; S.q = 1; S.lt = 0; S.ln = 0; S.info = frameInfo(S.title); set({ res: false });
     if (TOUCH && LANDQ) S.land = LANDQ.matches && S.ratio !== '1:1';   /* điện thoại: khung theo chiều đang cầm máy */
     applyDims();
     if (document.fonts && document.fonts.load) {

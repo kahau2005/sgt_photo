@@ -11,7 +11,7 @@ let isDetecting = false; /* Khóa bảo vệ tránh gọi chồng chéo */
 const subs = new Set();
 
 const IS_MOBILE = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-const DETECT_SHORT_EDGE = IS_MOBILE ? 240 : 280;
+const DETECT_SHORT_EDGE = IS_MOBILE ? 192 : 224;
 
 const NOTE_LOAD = 'Đang tải bộ nhận diện khuôn mặt (lần đầu khoảng 13 MB)…';
 const NOTE_FAIL = 'Máy này chưa nhận diện được khuôn mặt nên làm đẹp theo toàn ảnh, chưa tô son được.';
@@ -34,7 +34,7 @@ export function faceLoad(done) {
   state = 1; note(NOTE_LOAD);
   const base = new URL('/assets/mp/', location.href).href;
   const bundle = base + 'vision_bundle.mjs';
-  const maxFaces = IS_MOBILE ? 3 : 4;
+  const maxFaces = 2;
   import(/* @vite-ignore */ bundle)
     .then(M => M.FilesetResolver.forVisionTasks(base + 'wasm').then(fs => {
       const mk = d => M.FaceLandmarker.createFromOptions(fs, {
@@ -111,7 +111,9 @@ export function faceDetect(el, now, skipFormat = false) {
     const dh = Math.max(2, Math.round(h * scale));
     if (!offscreenCanvas) {
       offscreenCanvas = document.createElement('canvas');
-      offscreenCtx = offscreenCanvas.getContext('2d', { alpha: false, willReadFrequently: true });
+      /* Tuyệt đối KHÔNG bật willReadFrequently: true vì MediaPipe chạy trên WebGL GPU delegate:
+         giữ offscreenCanvas trên GPU giúp drawImage(video) thực hiện blit trực tiếp trên VRAM (<0.1ms) thay vì đọc ngược về CPU gây giật. */
+      offscreenCtx = offscreenCanvas.getContext('2d', { alpha: false });
     }
     if (offscreenCanvas.width !== dw || offscreenCanvas.height !== dh) {
       offscreenCanvas.width = dw;

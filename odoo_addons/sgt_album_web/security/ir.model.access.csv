@@ -5,10 +5,8 @@ access_sgt_album_hall_user,sgt.album.hall user,model_sgt_album_hall,group_sgt_al
 access_sgt_album_hall_admin,sgt.album.hall admin,model_sgt_album_hall,group_sgt_album_web_admin,1,1,1,1
 access_sgt_album_event_user,sgt.album.event user,model_sgt_album_event,group_sgt_album_web_user,1,0,0,0
 access_sgt_album_event_admin,sgt.album.event admin,model_sgt_album_event,group_sgt_album_web_admin,1,1,1,1
-access_sgt_album_event_item_user,sgt.album.event.item user,model_sgt_album_event_item,group_sgt_album_web_user,1,0,0,0
+access_sgt_album_event_item_user,sgt.album.event.item user,model_sgt_album_event_item,group_sgt_album_web_user,1,1,1,0
 access_sgt_album_event_item_admin,sgt.album.event.item admin,model_sgt_album_event_item,group_sgt_album_web_admin,1,1,1,1
 access_sgt_album_media_user,sgt.album.media user,model_sgt_album_media,group_sgt_album_web_user,1,1,1,0
 access_sgt_album_media_admin,sgt.album.media admin,model_sgt_album_media,group_sgt_album_web_admin,1,1,1,1
-access_sgt_album_filter_user,sgt.album.filter user,model_sgt_album_filter,group_sgt_album_web_user,1,1,1,0
-access_sgt_album_filter_admin,sgt.album.filter admin,model_sgt_album_filter,group_sgt_album_web_admin,1,1,1,1
 

@@ -173,6 +173,7 @@
         <field name="name">Photos &amp; Videos</field>
         <field name="res_model">sgt.album.event</field>
         <field name="view_mode">list</field>
+        <field name="domain">[('slug', '!=', 'sgt-ar-filters-store')]</field>
         <field name="view_id" ref="sgt_album_event_view_list_gallery"/>
         <field name="search_view_id" ref="sgt_album_event_view_search"/>
         <field name="help" type="html">
@@ -185,9 +186,74 @@
         <field name="name">Event Visits</field>
         <field name="res_model">sgt.album.event</field>
         <field name="view_mode">kanban,list,form</field>
+        <field name="domain">[('slug', '!=', 'sgt-ar-filters-store')]</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Create your first event visit</p>
             <p>Each visit has a date and time, halls and a poster, and may cover several events. Its photos and videos appear in the web album.</p>
+        </field>
+    </record>
+
+    <!-- AR Filters & Effects (stored as sgt.album.event.item under sgt-ar-filters-store) -->
+    <record id="sgt_album_filter_view_list" model="ir.ui.view">
+        <field name="name">sgt.album.filter.item.list</field>
+        <field name="model">sgt.album.event.item</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <list string="AR Filters &amp; Effects">
+                <field name="sequence" widget="handle"/>
+                <field name="name" string="Filter Name"/>
+                <field name="organizer" string="Filter Code"/>
+                <field name="poster_url" string="Sticker Cloudinary URL" widget="url" optional="show"/>
+                <field name="write_date" string="Updated At" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="sgt_album_filter_view_form" model="ir.ui.view">
+        <field name="name">sgt.album.filter.item.form</field>
+        <field name="model">sgt.album.event.item</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <form string="AR Filter / Effect">
+                <sheet>
+                    <div class="oe_title">
+                        <label for="name" string="Filter Name"/>
+                        <h1><field name="name" placeholder="e.g. ✨ Bộ Lọc SGT Xinh"/></h1>
+                    </div>
+                    <group>
+                        <group string="Filter Info">
+                            <field name="organizer" string="Filter Code (ID)"/>
+                            <field name="sequence"/>
+                            <field name="event_id" invisible="1"/>
+                        </group>
+                        <group string="Sticker PNG (Cloudinary)">
+                            <field name="poster_preview" string="Sticker Preview" readonly="1"/>
+                            <field name="poster_url" string="Cloudinary URL" widget="url" readonly="1"/>
+                            <field name="poster_public_id" string="Cloudinary Public ID" readonly="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Filter JSON Configuration" name="config">
+                            <field name="description" string="Config JSON" placeholder="{ ... }"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_sgt_album_filter" model="ir.actions.act_window">
+        <field name="name">AR Filters &amp; Effects</field>
+        <field name="res_model">sgt.album.event.item</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('event_id.slug', '=', 'sgt-ar-filters-store')]</field>
+        <field name="context">{'active_test': False}</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('sgt_album_filter_view_list')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('sgt_album_filter_view_form')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Chưa có bộ lọc AR nào</p>
+            <p>Các bộ lọc tạo và bấm <b>Upload Filter</b> từ trang <b>Filter Studio (/filter)</b> sẽ tự động lưu tại đây (kèm sticker PNG trên Cloudinary) và hiển thị trong Photo Booth.</p>
         </field>
     </record>
 </odoo>

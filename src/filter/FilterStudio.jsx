@@ -232,8 +232,8 @@ export default function FilterStudio() {
     if (modelKey === 'camera') {
       if (sampleImgRef.current) sampleImgRef.current = null;
       navigator.mediaDevices?.getUserMedia({
-        // Webcam laptop gốc 16:9 ngang — xin đúng tỉ lệ để nhận đủ khung hình rộng
-        video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+        // Webcam laptop gốc 16:9 ngang — chuẩn HD 720p @ 30fps mượt 60 FPS kết hợp GPU Micro-Sharpening
+        video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
         audio: false,
       }).then(s => {
         streamRef.current = s;

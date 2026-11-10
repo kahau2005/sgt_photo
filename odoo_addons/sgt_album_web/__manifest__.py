@@ -29,7 +29,6 @@ Data ("Photo Album" app):
         'views/sgt_album_hall_views.xml',
         'views/sgt_album_media_views.xml',
         'views/sgt_album_event_views.xml',
-        'views/sgt_album_filter_views.xml',
         'views/sgt_album_web_menus.xml',
     ],
     'assets': {
