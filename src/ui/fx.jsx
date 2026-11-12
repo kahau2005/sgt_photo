@@ -54,7 +54,10 @@ export function useReveal() {
       });
     };
     let q = 0;
-    const mo = new MutationObserver(() => {
+    const mo = new MutationObserver((mutations) => {
+      // Chỉ quét lại khi thực sự có phần tử DOM mới được thêm vào, bỏ qua thay đổi text/attribute
+      const hasAdded = mutations.some((m) => m.addedNodes && m.addedNodes.length > 0);
+      if (!hasAdded) return;
       if (!q)
         q = requestAnimationFrame(() => {
           q = 0;

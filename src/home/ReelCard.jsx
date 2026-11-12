@@ -40,6 +40,7 @@ export default function ReelCard({
   onDelete,
   onSwipe,
   say,
+  isVisible = true,
 }) {
   const isTop = layer === 0;
 
@@ -63,11 +64,11 @@ export default function ReelCard({
   const [isVideoLoading, setIsVideoLoading] = useState(curPhoto?.type === "video");
   const [videoError, setVideoError] = useState(false);
 
-  // Chỉ phát video khi thẻ bài đang ở vị trí trên cùng (isTop)
+  // Chỉ phát video khi thẻ bài đang ở vị trí trên cùng (isTop) VÀ mục Reel đang hiển thị trên màn hình (isVisible)
   useEffect(() => {
     if (!videoRef.current || curPhoto?.type !== "video") return;
     const v = videoRef.current;
-    if (isTop) {
+    if (isTop && isVisible) {
       v.muted = isMuted;
       v.defaultMuted = true;
       setVideoError(false);
@@ -88,7 +89,7 @@ export default function ReelCard({
       setIsPlaying(false);
       setIsVideoLoading(false);
     }
-  }, [isTop, curPhoto, photoIdx, isMuted]);
+  }, [isTop, isVisible, curPhoto, photoIdx, isMuted]);
 
   // Bật / tắt âm thanh
   const toggleMute = (e) => {
@@ -326,14 +327,14 @@ export default function ReelCard({
             <div className="tinder-video-wrap">
               <video
                 ref={videoRef}
-                src={curPhoto.src}
+                src={isTop ? curPhoto.src : undefined}
                 poster={curPhoto.thumb || curPhoto.poster || curPhoto.src}
                 className="tinder-media tinder-video"
-                autoPlay={isTop}
+                autoPlay={isTop && isVisible}
                 loop
                 muted={isMuted}
                 playsInline
-                preload="auto"
+                preload={isTop && isVisible ? "auto" : "none"}
                 onWaiting={() => {
                   if (isPlaying) setIsVideoLoading(true);
                 }}

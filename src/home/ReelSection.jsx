@@ -1,10 +1,11 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from "react";
 import { jget, jpost, jdel } from "../lib/api.js";
 import { useAuth } from "../lib/auth.js";
 import { openLogin } from "../ui/Chrome.jsx";
 import Icon from "../ui/Icon.jsx";
 import ReelCard from "./ReelCard.jsx";
-import CreateReelModal from "./CreateReelModal.jsx";
+
+const CreateReelModal = lazy(() => import("./CreateReelModal.jsx"));
 
 export default function ReelSection({
   say,
@@ -20,6 +21,26 @@ export default function ReelSection({
   const [activeCommentReel, setActiveCommentReel] = useState(null);
   const [commentText, setCommentText] = useState("");
   const [submittingComment, setSubmittingComment] = useState(false);
+
+  // Chỉ cho phép phát video khi mục Reel thực sự lọt vào tầm nhìn màn hình
+  const sectionRef = useRef(null);
+  const [isSectionVisible, setIsSectionVisible] = useState(false);
+
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || !("IntersectionObserver" in window)) {
+      setIsSectionVisible(true);
+      return undefined;
+    }
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        setIsSectionVisible(entry.isIntersecting);
+      },
+      { threshold: 0.1 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   // Nạp danh sách bài viết Reel
   const loadReels = useCallback(() => {
@@ -214,7 +235,7 @@ export default function ReelSection({
   const activeReel = reels[currentIndex] || null;
 
   return (
-    <section className="section reel-sec" id="reel">
+    <section className="section reel-sec" id="reel" ref={sectionRef}>
       <div className="wrap">
         {/* Header mục Reel */}
         <div className="reel-head">
@@ -324,6 +345,7 @@ export default function ReelSection({
                       onDelete={handleDeleteReel}
                       onSwipe={handleNext}
                       say={say}
+                      isVisible={isSectionVisible}
                     />
                   ))}
               </div>
@@ -470,13 +492,17 @@ export default function ReelSection({
       ) : null}
 
       {/* Modal Tạo bài viết Reel */}
-      <CreateReelModal
-        open={modalOpen}
-        onClose={handleCloseModal}
-        onCreated={handleReelCreated}
-        initialPhoto={createReelPhoto}
-        say={say}
-      />
+      {modalOpen ? (
+        <Suspense fallback={null}>
+          <CreateReelModal
+            open={modalOpen}
+            onClose={handleCloseModal}
+            onCreated={handleReelCreated}
+            initialPhoto={createReelPhoto}
+            say={say}
+          />
+        </Suspense>
+      ) : null}
     </section>
   );
 }

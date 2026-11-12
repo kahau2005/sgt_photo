@@ -1773,7 +1773,7 @@ a.ev-card:hover .go {
 }
 
 /* Tối ưu hiệu năng trên di động (giải phóng GPU & CPU, chống giật lag khi cuộn trang) */
-@media (max-width: 768px) {
+@media (max-width: 768px), (pointer: coarse) {
   .grain-texture {
     display: none !important;
   }
@@ -1782,5 +1782,31 @@ a.ev-card:hover .go {
   }
   .vivid-mesh {
     filter: blur(40px) !important;
+  }
+  /* Tắt backdrop-filter thời gian thực trên các khối lớn / lặp lại để giữ 60fps mượt mà khi cuộn */
+  .section.alt {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: #fdfaf9 !important;
+  }
+  .ev-card {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: #ffffff !important;
+  }
+  .toolbar {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: rgba(255, 255, 255, 0.98) !important;
+  }
+  .marquee {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: rgba(255, 255, 255, 0.9) !important;
+  }
+  .stack-hint {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: rgba(255, 255, 255, 0.95) !important;
   }
 }

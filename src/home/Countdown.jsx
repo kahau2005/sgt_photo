@@ -108,7 +108,8 @@ function Desc({ text, title, sub }) {
 
 /** events: danh sách sự kiện; admin: đang đăng nhập quản trị; onAdd: tới form thêm sự kiện */
 export default function Countdown({ events, admin, onAdd }) {
-  const now = useNow();
+  const [isVisible, setIsVisible] = useState(true);
+  const now = useNow(isVisible);
   const ticket = useRef(null);
   const [bad, setBad] = useState(null); /* ảnh bìa tải lỗi → hiện tấm tên sự kiện */
   const [sel, setSel] = useState({ id: "", i: 0 }); /* sự kiện đang xem trong buổi nhiều sự kiện */
@@ -126,8 +127,11 @@ export default function Countdown({ events, admin, onAdd }) {
   /* vé khuất khỏi màn hình → không tự chuyển poster */
   useEffect(() => {
     const el = ticket.current;
-    if (!el || reduce || !("IntersectionObserver" in window)) return undefined;
-    const io = new IntersectionObserver(([e]) => el.toggleAttribute("data-off", !e.isIntersecting));
+    if (!el || !("IntersectionObserver" in window)) return undefined;
+    const io = new IntersectionObserver(([e]) => {
+      setIsVisible(e.isIntersecting);
+      el.toggleAttribute("data-off", !e.isIntersecting);
+    });
     io.observe(el);
     return () => io.disconnect();
   }, [has]);

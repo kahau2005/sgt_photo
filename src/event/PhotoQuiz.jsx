@@ -66,7 +66,7 @@ function makeQuestions(photos) {
 }
 
 export default function PhotoQuiz({ events }) {
-  const candidates = useMemo(() => events.filter((e) => e.photos > 0).slice(0, 10), [events]);
+  const candidates = useMemo(() => events.filter((e) => e.photos > 0).slice(0, 4), [events]);
   const [pool, setPool] = useState([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -165,12 +165,9 @@ export default function PhotoQuiz({ events }) {
   };
 
   useEffect(() => {
-    if (candidates.length && pool.length < 4) {
-      loadPool().catch(() => {});
-    }
     setQuizBest(savedBest(QUIZ_BEST_KEY));
     setMemoryBest(savedBest(MEMORY_BEST_KEY));
-  }, [candidates]);
+  }, []);
 
   // Bắt đầu game Đoán ảnh
   const beginQuiz = async (loadedPhotos) => {

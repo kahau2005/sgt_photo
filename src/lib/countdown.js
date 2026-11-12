@@ -34,10 +34,12 @@ export function liveEvent(events, now = Date.now()) {
   return best ? best.e : null;
 }
 
-/** Thời điểm hiện tại, cập nhật mỗi khi sang giây mới */
-export function useNow() {
+/** Thời điểm hiện tại, cập nhật mỗi khi sang giây mới (có thể tạm dừng khi ngoài tầm nhìn) */
+export function useNow(active = true) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
+    if (!active) return undefined;
+    setNow(Date.now());
     let t = 0;
     const tick = () => {
       setNow(Date.now());
@@ -45,7 +47,7 @@ export function useNow() {
     };
     t = setTimeout(tick, 1000 - (Date.now() % 1000) + 5);
     return () => clearTimeout(t);
-  }, []);
+  }, [active]);
   return now;
 }
 

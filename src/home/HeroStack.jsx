@@ -110,6 +110,7 @@ export default function HeroStack({ events, say }) {
   /* đồng hồ trên khung ngắm */
   useEffect(() => {
     const upd = () => {
+      if (document.hidden || wrapRef.current?.closest(".hero")?.hasAttribute("data-off")) return;
       const d = new Date();
       if (clockRef.current)
         clockRef.current.textContent =

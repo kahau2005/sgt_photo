@@ -58,6 +58,24 @@ function Deck({ photo, title, event }) {
   const refs = useRef([]);
   const [front, setFront] = useState(0);
   const [hold, setHold] = useState(false);
+  const [isVisible, setIsVisible] = useState(false);
+  const deckRef = useRef(null);
+
+  useEffect(() => {
+    const el = deckRef.current;
+    if (!el || !("IntersectionObserver" in window)) {
+      setIsVisible(true);
+      return undefined;
+    }
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        setIsVisible(entry.isIntersecting);
+      },
+      { threshold: 0.1 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   /* vẽ lại khi có ảnh mẫu / logo / font */
   useEffect(() => {
@@ -92,15 +110,15 @@ function Deck({ photo, title, event }) {
     };
   }, [photo, title, event]);
 
-  /* tự đưa tấm kế tiếp lên trước (dừng khi rê chuột vào, khi giảm chuyển động hoặc chế độ hiệu ứng nhẹ) */
+  /* tự đưa tấm kế tiếp lên trước (dừng khi rê chuột vào, khi không nhìn thấy, khi giảm chuyển động hoặc chế độ hiệu ứng nhẹ) */
   useEffect(() => {
-    if (reduce || lite || hold) return undefined;
+    if (reduce || lite || hold || !isVisible) return undefined;
     const t = setInterval(() => setFront((f) => (f + 1) % FR.length), 2800);
     return () => clearInterval(t);
-  }, [hold]);
+  }, [hold, isVisible]);
 
   return (
-    <div className="ptz-side rv">
+    <div className="ptz-side rv" ref={deckRef}>
       <div
         className="ptz-deck"
         aria-hidden="true"

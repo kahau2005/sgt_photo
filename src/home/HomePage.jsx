@@ -16,11 +16,11 @@ import Effects, { markReady } from "../ui/Effects.jsx";
 import Icon from "../ui/Icon.jsx";
 import HeroStack from "./HeroStack.jsx";
 import Countdown from "./Countdown.jsx";
-import PhotoSection from "./PhotoSection.jsx";
 import ReelSection from "./ReelSection.jsx";
 import CameraFab, { Viewfinder } from "../ui/CameraFab.jsx";
 
 /* Lazy load các component nặng — chỉ tải khi người dùng thực sự mở/cuộn tới */
+const PhotoSection = lazy(() => import("./PhotoSection.jsx"));
 const EventForm = lazy(() => import("../ui/EventForm.jsx"));
 const UploadForm = lazy(() => import("../ui/UploadForm.jsx"));
 const PhotoQuiz = lazy(() => import("../event/PhotoQuiz.jsx"));
@@ -587,12 +587,14 @@ export default function HomePage() {
         </section>
       ) : null}
 
-      <PhotoSection
-        onOpen={openBooth}
-        photo={sample}
-        title={live ? live.name : ""}
-        event={sampleEvent}
-      />
+      <Suspense fallback={null}>
+        <PhotoSection
+          onOpen={openBooth}
+          photo={sample}
+          title={live ? live.name : ""}
+          event={sampleEvent}
+        />
+      </Suspense>
 
       {admin ? (
         <section className="section alt" id="quan-tri">
