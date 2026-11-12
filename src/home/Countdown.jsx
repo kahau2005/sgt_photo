@@ -22,6 +22,7 @@ import { isoWeek } from "../lib/format.js";
 import { reduce } from "../lib/env.js";
 import { BRAND, VENUE } from "../config.js";
 import { Split } from "../ui/fx.jsx";
+import { thumbnail } from "../lib/thumbnail.js";
 import Icon from "../ui/Icon.jsx";
 import CoverShow from "./CoverShow.jsx";
 
@@ -203,7 +204,7 @@ export default function Countdown({ events, admin, onAdd }) {
             >
               {pic ? (
                 <img
-                  src={pic}
+                  src={thumbnail(pic)}
                   alt={"Ảnh bìa " + (multi ? cur.name : ev.name)}
                   decoding="async"
                   onError={() => setBad(pic)}
@@ -289,7 +290,7 @@ export default function Countdown({ events, admin, onAdd }) {
                       onClick={() => choose(i)}
                     >
                       {it.cover ? (
-                        <img src={it.cover} alt="" loading="lazy" decoding="async" />
+                        <img src={thumbnail(it.cover, 160)} alt="" loading="lazy" decoding="async" />
                       ) : (
                         <span className="tk-it-n">{i + 1}</span>
                       )}

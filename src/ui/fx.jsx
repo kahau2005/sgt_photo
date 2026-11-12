@@ -56,7 +56,7 @@ export function useReveal() {
     let q = 0;
     const mo = new MutationObserver((mutations) => {
       // Chỉ quét lại khi thực sự có phần tử DOM mới được thêm vào, bỏ qua thay đổi text/attribute
-      const hasAdded = mutations.some((m) => m.addedNodes && m.addedNodes.length > 0);
+      const hasAdded = mutations.some((m) => [...m.addedNodes].some((node) => node.nodeType === 1));
       if (!hasAdded) return;
       if (!q)
         q = requestAnimationFrame(() => {
@@ -105,7 +105,7 @@ export function Split({ text, parts, as: Tag = "h1", className, id }) {
 export function Rotator({ words, every = 2600 }) {
   const [i, setI] = useState(0);
   useEffect(() => {
-    if (reduce || words.length < 2) return undefined;
+    if (reduce || lite || words.length < 2) return undefined;
     let iv = 0;
     const undo = afterIntro(() => {
       iv = setInterval(() => setI((n) => (n + 1) % words.length), every);

@@ -1,4 +1,5 @@
 /* Khung chung của các trang: thanh đầu trang (đăng nhập / tài khoản), chân trang, hộp đăng nhập */
+import { thumbnail } from "../lib/thumbnail.js";
 import { useEffect, useState } from "react";
 import { BRAND, VENUE } from "../config.js";
 import { login, logout, useAuth } from "../lib/auth.js";
@@ -88,7 +89,7 @@ export function Footer({ say, photos = [] }) {
       <div className="foot-deco" aria-hidden="true">
         <div className="foot-strip">
           {[0, 1, 2, 3].map((i) => (
-            <span key={i} style={pics[i] ? { backgroundImage: `url("${pics[i]}")` } : undefined} />
+            <span key={i} style={pics[i] ? { backgroundImage: `url("${thumbnail(pics[i])}")` } : undefined} />
           ))}
         </div>
         <div className="foot-lens">

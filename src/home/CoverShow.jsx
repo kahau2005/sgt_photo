@@ -4,6 +4,7 @@
    để poster dọc không quá dài. Ảnh nghiêng 3D theo chuột (rảnh thì tự lắc nhẹ), ánh sáng lướt, sao lấp lánh trôi theo độ nghiêng,
    khung lấy nét khi hiện. Buổi nhiều sự kiện: poster lần lượt từng sự kiện (chấm bên dưới để chọn).
    Dưới ảnh là thanh REC (trạng thái, tên buổi, ngày, sảnh, số ảnh / video) và các nút. */
+import { thumbnail } from "../lib/thumbnail.js";
 import { useEffect, useRef, useState } from "react";
 import { dateRange, num } from "../lib/format.js";
 import { fine, lite, reduce } from "../lib/env.js";
@@ -111,11 +112,11 @@ export default function CoverShow({ ev, admin, onAdd }) {
     its = ev.items && ev.items.length > 1 ? ev.items : [];
   const slides = (
     its.length
-      ? its.map((it) => ({ id: it.id, name: it.name, src: it.banner || it.cover, r: it.ratio }))
+      ? its.map((it) => ({ id: it.id, name: it.name, src: it.cover || it.banner, r: it.ratio }))
       : [
-          ev.banner || ev.cover
-            ? { id: "one", name: ev.name, src: ev.banner || ev.cover, r: ev.coverRatio }
-            : { id: "one", name: ev.name, src: g && g.src, r: g && g.w && g.h ? g.w / g.h : null },
+          ev.cover || ev.banner
+            ? { id: "one", name: ev.name, src: ev.cover || ev.banner, r: ev.coverRatio }
+            : { id: "one", name: ev.name, src: g && (g.thumb || g.src), r: g && g.w && g.h ? g.w / g.h : null },
         ]
   ).map((s) => (s.src && bad[s.src] ? { ...s, src: null } : s));
   const n = slides.length,
@@ -164,7 +165,7 @@ export default function CoverShow({ ev, admin, onAdd }) {
                 {cur.src ? (
                   <img
                     className="cvb-img"
-                    src={cur.src}
+                    src={thumbnail(cur.src)}
                     alt={"Ảnh bìa " + cur.name}
                     decoding="async"
                     key={cur.id}

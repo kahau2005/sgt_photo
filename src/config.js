@@ -21,6 +21,6 @@ export const VENUE = {
 export const PHOTO = {
   maxEdge: 2560 /* cạnh dài tối đa của ảnh lưu trữ (px) */,
   thumbEdge: 800 /* cạnh dài của ảnh thu nhỏ hiện trên lưới (px) */,
-  quality: 0.9 /* chất lượng JPEG của ảnh lưu trữ */,
+  quality: 0.95 /* chất lượng JPEG của ảnh lưu trữ */,
   maxBatch: 100 /* số ảnh tối đa mỗi lần tải */,
 };

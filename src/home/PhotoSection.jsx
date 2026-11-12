@@ -2,9 +2,11 @@
    trên ảnh tập thể mới nhất của album, tự đổi tấm lên trước; bấm tấm phía sau (hoặc tên khung) để đưa lên. Bên cạnh là lời mời
    mở máy ảnh / chọn ảnh. onOpen('camera' | 'file') mở booth; ảnh chụp chỉ nằm trên máy người dùng, không tải lên đâu cả. */
 import { useEffect, useRef, useState } from "react";
+import "../styles/booth.css";
 import { BRAND, VENUE } from "../config.js";
 import { reduce, lite } from "../lib/env.js";
 import { FONTS, VI, coverRect, drawFrame, frameInfo, loadArt, roundRect } from "../booth/frames.js";
+import { thumbnail } from "../lib/thumbnail.js";
 import Icon from "../ui/Icon.jsx";
 
 const FR = [
@@ -103,7 +105,7 @@ function Deck({ photo, title, event }) {
         img = im;
         draw();
       };
-      im.src = photo;
+      im.src = thumbnail(photo);
     }
     return () => {
       dead = true;
@@ -161,7 +163,7 @@ function Deck({ photo, title, event }) {
 
 export default function PhotoSection({ onOpen, photo, title, event }) {
   return (
-    <section className="section ptz-sec" id="chup-anh" aria-labelledby="ptzT">
+    <>
       <div className="wrap ptz">
         <Deck photo={photo} title={title} event={event} />
         <div className="copy">
@@ -194,6 +196,6 @@ export default function PhotoSection({ onOpen, photo, title, event }) {
           </div>
         </div>
       </div>
-    </section>
+    </>
   );
 }

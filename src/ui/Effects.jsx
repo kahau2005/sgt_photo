@@ -3,7 +3,7 @@
      mở ra kiểu ống kính (vòng tròn rộng dần từ giữa). Bấm liên kết sang trang khác: vòng đỏ lan ra từ chỗ bấm → trang mới mở ra
    - Con trỏ chấm mềm (chỉ máy có chuột), gợn tròn khi bấm, nút từ tính, hiện dần khi cuộn, thanh tiến độ cuộn */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { fine, lite, reduce, readStore, writeStore } from "../lib/env.js";
+import { fine, lite, mobile, reduce, readStore, writeStore } from "../lib/env.js";
 import { BRAND, VENUE } from "../config.js";
 import { INTRO_DONE, ripple, useMagnetic, useReveal } from "./fx.jsx";
 
@@ -26,7 +26,8 @@ const html = document.documentElement;
 const TAP = "a[href],button,[role=button],input,select,textarea,label,summary,.tile,.ev-card";
 
 /* trạng thái ban đầu tính một lần khi nạp trang, gắn ngay html.intro-on để các hiệu ứng khác chờ */
-const START = reduce
+const skipCurtain = reduce || lite || mobile;
+const START = skipCurtain
   ? "gone"
   : readStore("sessionStorage", NAV, false)
     ? "enter"
@@ -56,6 +57,7 @@ function Curtain() {
   /* màn che React đã vẽ (cùng khung hình) → gỡ lớp phủ tạm trong HTML (html.cv-pre, xem index.html) */
   useLayoutEffect(() => {
     html.classList.remove("cv-pre");
+    if (skipCurtain) writeStore("sessionStorage", NAV, null);
   }, []);
 
   useEffect(() => {
@@ -107,7 +109,7 @@ function Curtain() {
 
   /* bấm liên kết sang trang khác của site → vòng đỏ lan ra từ chỗ bấm rồi mới chuyển */
   useEffect(() => {
-    if (reduce) return undefined;
+    if (skipCurtain) return undefined;
     const onClick = (e) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
         return;
@@ -191,7 +193,7 @@ function Curtain() {
 /** Gợn tròn nhỏ khi bấm vào nút / thẻ */
 function useTapRipple() {
   useEffect(() => {
-    if (reduce) return undefined;
+    if (skipCurtain) return undefined;
     const on = (e) => {
       if (e.button === 0 && e.target.closest && e.target.closest(TAP)) ripple(e.clientX, e.clientY);
     };
@@ -245,15 +247,40 @@ function useScrollState() {
   }, []);
 }
 
-/** Hero khuất khỏi màn hình → gắn data-off để CSS tạm dừng các chuyển động trang trí chạy liên tục bên trong */
+/** Dừng trang trí ở các vùng khuất, kể cả section vừa được tải muộn. */
 function usePauseOffscreen() {
   useEffect(() => {
-    if (reduce || !("IntersectionObserver" in window)) return undefined;
-    const io = new IntersectionObserver((es) =>
-      es.forEach((e) => e.target.toggleAttribute("data-off", !e.isIntersecting)),
-    );
-    document.querySelectorAll(".hero").forEach((el) => io.observe(el));
-    return () => io.disconnect();
+    if (!("IntersectionObserver" in window)) return undefined;
+    const selector = ".hero,.section,.site-foot";
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => entry.target.toggleAttribute("data-off", !entry.isIntersecting));
+    });
+    const observe = (node) => {
+      if (node.nodeType !== 1) return;
+      if (node.matches(selector)) io.observe(node);
+      node.querySelectorAll(selector).forEach((el) => io.observe(el));
+    };
+    observe(document.body);
+    const mo = new MutationObserver((entries) => {
+      for (const entry of entries) {
+        entry.addedNodes.forEach(observe);
+        entry.removedNodes.forEach((node) => {
+          if (node.nodeType !== 1) return;
+          io.unobserve(node);
+          node.querySelectorAll(selector).forEach((el) => io.unobserve(el));
+        });
+      }
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+    const onVisibility = () => html.classList.toggle("fx-hidden", document.hidden);
+    onVisibility();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      io.disconnect();
+      mo.disconnect();
+      document.removeEventListener("visibilitychange", onVisibility);
+      html.classList.remove("fx-hidden");
+    };
   }, []);
 }
 

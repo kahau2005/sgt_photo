@@ -6,6 +6,8 @@ import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { dateRange, isoWeek } from "../lib/format.js";
 import { VENUE } from "../config.js";
 import { confetti } from "../ui/fx.jsx";
+import { thumbnail } from "../lib/thumbnail.js";
+import { lite, reduce } from "../lib/env.js";
 import Icon from "../ui/Icon.jsx";
 
 const N = 5;
@@ -24,7 +26,8 @@ const EMPTY = {
 export default function HeroStack({ events, say }) {
   const [active, setActive] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
-  const [isVisible, setIsVisible] = useState(true);
+  const [isVisible, setIsVisible] = useState(false);
+  const [loaded, setLoaded] = useState(() => new Set());
   const wrapRef = useRef(null);
 
   // Xử lý vuốt cảm ứng trên điện thoại
@@ -72,7 +75,7 @@ export default function HeroStack({ events, say }) {
   // Đóng băng timer khi khuất màn hình
   useEffect(() => {
     const el = wrapRef.current;
-    if (!el || !("IntersectionObserver" in window)) return undefined;
+    if (!el || !("IntersectionObserver" in window)) { setIsVisible(true); return undefined; }
     const io = new IntersectionObserver(
       ([entry]) => {
         setIsVisible(entry.isIntersecting);
@@ -83,9 +86,19 @@ export default function HeroStack({ events, say }) {
     return () => io.disconnect();
   }, []);
 
+  // Chỉ cấp src cho ảnh đang xem; nạp trước ảnh kế khi slider xuất hiện.
+  useEffect(() => {
+    setLoaded((previous) => {
+      const urls = new Set(previous);
+      urls.add(currentCard.src);
+      if (isVisible) urls.add(cards[(active + 1) % count].src);
+      return urls.size === previous.size ? previous : urls;
+    });
+  }, [active, cards, count, currentCard.src, isVisible]);
+
   // Tự động trượt sau mỗi 4.5 giây
   useEffect(() => {
-    if (count <= 1 || isPaused || !isVisible) return undefined;
+    if (reduce || lite || count <= 1 || isPaused || !isVisible) return undefined;
     const timer = setInterval(() => {
       if (document.hidden) return;
       nextSlide();
@@ -137,6 +150,7 @@ export default function HeroStack({ events, say }) {
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
+        onTouchCancel={() => { touchDeltaRef.current = 0; setIsPaused(false); }}
       >
         {/* Dải lỗ đục phim trên (Sprocket Holes & Film Code) */}
         <div className="film-sprockets-bar top" aria-hidden="true">
@@ -172,10 +186,11 @@ export default function HeroStack({ events, say }) {
               >
                 {card.src ? (
                   <img
-                    src={card.src}
+                    src={i === active || loaded.has(card.src) ? thumbnail(card.src) : undefined}
                     alt={card.title}
                     className="film-slide-img"
-                    loading={i <= 1 ? "eager" : "lazy"}
+                    loading="eager"
+                    fetchPriority={i === active ? "high" : "low"}
                     decoding="async"
                     draggable={false}
                   />

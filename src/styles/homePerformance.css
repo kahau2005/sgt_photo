@@ -1,0 +1,66 @@
+/* Giữ khoảng trống trước khi tải các phần cuối trang. */
+.deferred-placeholder {
+  min-height: 620px;
+  color: var(--ink-2);
+  padding-top: 24px;
+}
+#reel .deferred-placeholder { min-height: 850px; }
+#minigame .deferred-placeholder { min-height: 720px; }
+.deferred-section.reel-sec { padding: 60px 0 80px; }
+
+/* Animation chỉ chạy khi vùng chứa đang được nhìn thấy. */
+[data-off], [data-off] *, [data-off]::before, [data-off]::after,
+[data-off] *::before, [data-off] *::after,
+.fx-hidden *, .fx-hidden *::before, .fx-hidden *::after {
+  animation-play-state: paused !important;
+}
+.tinder-card[data-dragging] { transition: none !important; cursor: grabbing; }
+.tinder-card:not(.card-layer-0) .tinder-media-skeleton { animation: none; }
+.fx-lite .mesh-node, .fx-lite .pst, .fx-lite .tinder-media-skeleton,
+.fx-lite .arcade-pulse-dot, .fx-lite .arcade-led-live { animation: none !important; }
+
+@media (max-width: 768px), (pointer: coarse) {
+  /* Nền cố định và blur lớn làm tăng công việc vẽ khi cuộn trên điện thoại. */
+  body { background-attachment: scroll; }
+  .hero-bg .vivid-mesh {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    filter: none !important;
+    -webkit-filter: none !important;
+    background:
+      radial-gradient(ellipse at 10% 20%, #fecdd3aa, transparent 65%),
+      radial-gradient(ellipse at 90% 30%, #fef3c7cc, transparent 65%),
+      radial-gradient(ellipse at 35% 90%, #ffedd5aa, transparent 70%);
+  }
+  .hero-bg .mesh-node { display: none; will-change: auto; }
+  .hero-metrics, .hero-venue, .hero-cta .btn-ghost-light {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(255, 255, 255, 0.94);
+  }
+  .reel-sec .tinder-card { will-change: auto; }
+  .reel-sec .tinder-card[data-dragging] { will-change: transform; }
+  .reel-sec .tinder-card:not(.card-layer-0) { filter: none; }
+  .reel-sec .tinder-author-info, .reel-sec .tinder-event-tag,
+  .reel-sec .tinder-pill-btn, .reel-sec .tinder-action-circle,
+  .reel-sec .tinder-sound-btn, .reel-sec .tinder-video-play-hint,
+  .game-section .pq-intro-card, .game-section .marquee-player-pill {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .foot-film::before, .foot-film::after, .foot-lens,
+  .arcade-pulse-dot, .arcade-led-live, .hero .pst,
+  .hero .mq-track, .hero .btn-shine::after {
+    animation: none !important;
+  }
+  .reel-sec .tinder-media-skeleton { animation: none; }
+  #reel .deferred-placeholder { min-height: 1060px; }
+  #minigame .deferred-placeholder { min-height: 1120px; }
+  #chup-anh .deferred-placeholder { min-height: 920px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tinder-card, .film-track { transition: none !important; }
+  .tinder-media-skeleton, .arcade-pulse-dot, .arcade-led-live { animation: none !important; }
+}

@@ -1,3 +1,5 @@
+import "../styles/reels.css";
+import { mobile, reduce } from "../lib/env.js";
 import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from "react";
 import { jget, jpost, jdel } from "../lib/api.js";
 import { useAuth } from "../lib/auth.js";
@@ -61,31 +63,6 @@ export default function ReelSection({
     loadReels();
   }, [loadReels, user]);
 
-  // Chủ động tải trước ảnh thumbnail của 2 bài viết đầu tiên ngay khi có danh sách Reel
-  useEffect(() => {
-    if (!reels.length) return;
-    for (let i = 0; i < Math.min(2, reels.length); i++) {
-      const p = reels[i]?.photos?.[0];
-      const url = p?.thumb || p?.poster || p?.src;
-      if (url) {
-        const img = new Image();
-        img.src = url;
-      }
-    }
-  }, [reels]);
-
-  // Khi người dùng chuyển bài (currentIndex đổi), tải trước bài kế tiếp vào bộ nhớ đệm
-  useEffect(() => {
-    if (!reels.length) return;
-    const nextIdx = (currentIndex + 1) % reels.length;
-    const p = reels[nextIdx]?.photos?.[0];
-    const url = p?.thumb || p?.poster || p?.src;
-    if (url) {
-      const img = new Image();
-      img.src = url;
-    }
-  }, [reels, currentIndex]);
-
   // Khóa cuộn trang khi bảng bình luận đang mở
   useEffect(() => {
     if (activeCommentReel) {
@@ -103,7 +80,7 @@ export default function ReelSection({
       setModalOpen(true);
       const el = document.getElementById("reel");
       if (el) {
-        el.scrollIntoView({ behavior: "smooth", block: "start" });
+        el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
       }
     }
   }, [createReelPhoto]);
@@ -131,7 +108,7 @@ export default function ReelSection({
   useEffect(() => {
     const handleKeyDown = (e) => {
       // Không bắt phím khi đang nhập bình luận hoặc modal đang mở
-      if (modalOpen || activeCommentReel || e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") {
+      if (!isSectionVisible || modalOpen || activeCommentReel || e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") {
         return;
       }
       if (e.key === "ArrowRight" || e.key === "ArrowDown") {
@@ -142,7 +119,7 @@ export default function ReelSection({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleNext, handlePrev, modalOpen, activeCommentReel]);
+  }, [handleNext, handlePrev, modalOpen, activeCommentReel, isSectionVisible]);
 
   // Thả tim bài viết
   const handleToggleLike = async (reelId) => {
@@ -248,7 +225,7 @@ export default function ReelSection({
   // Lấy danh sách 5 bài viết xếp chồng (Tinder Stack of 5 cards)
   const stackCards = useMemo(() => {
     if (!reels.length) return [];
-    const count = Math.min(5, reels.length);
+    const count = Math.min(mobile ? 3 : 5, reels.length);
     const result = [];
     for (let i = 0; i < count; i++) {
       const idx = (currentIndex + i) % reels.length;
@@ -260,7 +237,7 @@ export default function ReelSection({
   const activeReel = reels[currentIndex] || null;
 
   return (
-    <section className="section reel-sec" id="reel" ref={sectionRef}>
+    <div ref={sectionRef}>
       <div className="wrap">
         {/* Header mục Reel */}
         <div className="reel-head">
@@ -528,6 +505,6 @@ export default function ReelSection({
           />
         </Suspense>
       ) : null}
-    </section>
+    </div>
   );
 }

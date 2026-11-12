@@ -2,6 +2,7 @@
    danh sách sự kiện tại SECC (tìm theo tên sự kiện hoặc tên nhân sự, lọc năm / sảnh), photo booth chụp ảnh với khung Saigon Trade.
    Khách chỉ xem; đăng nhập admin thì có thêm khu Quản trị (thêm sự kiện, tải ảnh). Dữ liệu: GET /api/su-kien, GET /api/cai-dat */
 import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
+import { thumbnail } from "../lib/thumbnail.js";
 import { jget } from "../lib/api.js";
 import { useAuth } from "../lib/auth.js";
 import { liveEvent, nextEvent, timeText } from "../lib/countdown.js";
@@ -16,10 +17,11 @@ import Effects, { markReady } from "../ui/Effects.jsx";
 import Icon from "../ui/Icon.jsx";
 import HeroStack from "./HeroStack.jsx";
 import Countdown from "./Countdown.jsx";
-import ReelSection from "./ReelSection.jsx";
+import DeferredSection from "../ui/DeferredSection.jsx";
 import CameraFab, { Viewfinder } from "../ui/CameraFab.jsx";
 
 /* Lazy load các component nặng — chỉ tải khi người dùng thực sự mở/cuộn tới */
+const ReelSection = lazy(() => import("./ReelSection.jsx"));
 const PhotoSection = lazy(() => import("./PhotoSection.jsx"));
 const EventForm = lazy(() => import("../ui/EventForm.jsx"));
 const UploadForm = lazy(() => import("../ui/UploadForm.jsx"));
@@ -65,7 +67,7 @@ function EventCard({ e, match, i }) {
     >
       <div className="ev-cover">
         {e.cover ? (
-          <img src={e.cover} alt="" loading="lazy" decoding="async" />
+          <img src={thumbnail(e.cover)} alt="" loading="lazy" decoding="async" />
         ) : (
           <div className="ev-ph">
             <span className={code ? "big" : "txt"}>{code || hs.join(" · ") || VENUE.short}</span>
@@ -84,7 +86,7 @@ function EventCard({ e, match, i }) {
             {minis.length ? (
               <span className="ev-minis">
                 {minis.map((it) => (
-                  <img key={it.id} src={it.cover} alt="" loading="lazy" decoding="async" />
+                  <img key={it.id} src={thumbnail(it.cover, 160)} alt="" loading="lazy" decoding="async" />
                 ))}
               </span>
             ) : null}
@@ -571,30 +573,28 @@ export default function HomePage() {
         </div>
       </section>
 
-      <ReelSection
-        say={say}
-        createReelPhoto={createReelPhoto}
-        onClearCreateReelPhoto={() => setCreateReelPhoto(null)}
-      />
+      <DeferredSection id="reel" className="section reel-sec" label="Bảng tin Reel" force={!!createReelPhoto}>
+        <ReelSection
+          say={say}
+          createReelPhoto={createReelPhoto}
+          onClearCreateReelPhoto={() => setCreateReelPhoto(null)}
+        />
+      </DeferredSection>
 
       {events && stats.photos >= 4 ? (
-        <section className="section alt game-section" id="minigame">
-          <div className="wrap">
-            <Suspense fallback={null}>
-              <PhotoQuiz events={list} />
-            </Suspense>
-          </div>
-        </section>
+        <DeferredSection id="minigame" className="section alt game-section" label="Minigame ảnh">
+          <div className="wrap"><PhotoQuiz events={list} /></div>
+        </DeferredSection>
       ) : null}
 
-      <Suspense fallback={null}>
+      <DeferredSection id="chup-anh" className="section ptz-sec" label="Photo Booth">
         <PhotoSection
           onOpen={openBooth}
           photo={sample}
           title={live ? live.name : ""}
           event={sampleEvent}
         />
-      </Suspense>
+      </DeferredSection>
 
       {admin ? (
         <section className="section alt" id="quan-tri">

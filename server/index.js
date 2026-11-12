@@ -15,6 +15,7 @@ import { SEED } from "./seed.js";
 import { sendZip } from "./zip.js";
 import { odooClient } from "./odoo.js";
 import { odooAlbum } from "./album.js";
+import { createImagePreview } from "./imagePreview.js";
 
 let sharp = null;
 try {
@@ -34,6 +35,7 @@ const DB_FILE = join(DATA, "saigontrade.json");
 const CACHE = join(here, "media", "odoo");
 const DIST = join(ROOT, "dist");
 const PORT = Number(process.env.PORT) || 3001;
+const imagePreview = createImagePreview({ sharp, cacheDir: join(CACHE, "previews") });
 const ADMIN_KEY = String(process.env.ADMIN_KEY || "");
 
 mkdirSync(DATA, { recursive: true });
@@ -980,13 +982,20 @@ app.get(
 app.get(
   "/media/odoo/:kind(event|item|media)/:id(\\d+)/:field",
   route(async (req, res) => {
-    const r = await album.image(
+    let r = await album.image(
       req.params.kind,
       Number(req.params.id),
       req.params.field,
       String(req.query.v || ""),
     );
     if (!r) return fail(res, 404, "Không tìm thấy ảnh này.");
+    if (req.query.preview === "webp" && /_\d+$/.test(req.params.field)) {
+      try {
+        r = await imagePreview(r, req.query.w);
+      } catch {
+        // Encode lỗi vẫn trả thumbnail cũ để giao diện không mất ảnh.
+      }
+    }
     res.setHeader(
       "Cache-Control",
       req.query.v ? "private, max-age=31536000, immutable" : "private, max-age=300",
