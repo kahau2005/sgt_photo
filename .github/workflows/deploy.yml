@@ -1,0 +1,43 @@
+name: Deploy to VPS
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy to VPS via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          passphrase: ${{ secrets.VPS_PASSPHRASE }}
+          script: |
+            set -e
+            echo "==> Di chuyển vào thư mục dự án..."
+            cd ${{ secrets.VPS_TARGET_DIR }}
+
+            echo "==> Cập nhật mã nguồn mới nhất từ main..."
+            git fetch origin main
+            git reset --hard origin/main
+
+            echo "==> Build và khởi động lại container..."
+            if docker compose version >/dev/null 2>&1; then
+              docker compose down
+              docker compose up -d --build
+            else
+              docker-compose down
+              docker-compose up -d --build
+            fi
+
+            echo "==> Dọn dẹp docker images cũ không dùng..."
+            docker image prune -f
+
+            echo "==> Deploy thành công!"
+
