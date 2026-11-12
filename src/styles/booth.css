@@ -215,20 +215,38 @@ html.no-scroll {
   display: none !important;
 }
 
-/* Các thành phần icon và nhãn xoay mượt mà theo hướng xoay thiết bị */
+/* Chỉ các biểu tượng đồ họa (icon hình vuông / tròn) xoay theo hướng thiết bị */
 #booth .bx-x .ic,
 #booth .bx-pill i,
 #booth .bx-rb .ic,
-#booth .bx-rb small,
 #booth .bx-rb b,
 #booth .bx-gal span,
-#booth .bx-gal small,
-#booth .bx-fx-thumb,
-#booth .bx-fx-btn small,
-#booth .bx-mode button {
+#booth .bx-fx-thumb {
   transform: rotate(var(--bx-icon-rot, 0deg));
   transform-origin: center center;
   transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+/* Nhãn chữ LUÔN nằm phẳng phiu ở PHÍA DƯỚI icon, không bị xoay làm vỡ layout hay lệch sang cạnh */
+#booth .bx-rb,
+#booth .bx-gal,
+#booth .bx-fx-btn {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+#booth .bx-rb small,
+#booth .bx-gal small,
+#booth .bx-fx-btn small {
+  display: block !important;
+  transform: none !important;
+  font: 700 9.5px/1.2 var(--font) !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+  margin-top: 2px !important;
+  pointer-events: none;
 }
 
 /* khung ngắm */
@@ -1301,50 +1319,56 @@ html.no-scroll {
     height: 40px;
   }
   #booth .bx-rail {
-    gap: 6px;
-    top: calc(46px + env(safe-area-inset-top, 0px));
-    right: calc(10px + env(safe-area-inset-right, 0px));
+    gap: 4px;
+    top: calc(44px + env(safe-area-inset-top, 0px));
+    right: calc(8px + env(safe-area-inset-right, 0px));
   }
   #booth .bx-rb {
-    width: 46px;
+    width: 48px;
     padding: 1px 0;
   }
   #booth .bx-rb small {
-    display: none;
+    display: block !important;
+    font-size: 8.5px !important;
+    line-height: 1.1 !important;
   }
   #booth .bx-rb .ic {
-    width: 22px;
-    height: 22px;
+    width: 20px;
+    height: 20px;
   }
   #booth .bx-bottom {
-    gap: 5px;
+    gap: 4px;
     bottom: calc(4px + env(safe-area-inset-bottom, 0px));
   }
   #booth .bx-mode {
     gap: 4px;
   }
   #booth .bx-mode button {
-    height: 28px;
-    padding: 0 14px;
-    font-size: 12px;
+    height: 26px;
+    padding: 0 12px;
+    font-size: 11px;
+    transform: none !important;
   }
   #booth .bx-shut {
-    width: 58px;
-    height: 58px;
-    border-width: 3.5px;
+    width: 54px;
+    height: 54px;
+    border-width: 3px;
   }
   #booth .bx-shut i {
-    width: 44px;
-    height: 44px;
+    width: 42px;
+    height: 42px;
   }
   #booth .bx-gal span,
   #booth .bx-fx-btn .bx-fx-thumb {
-    width: 38px;
-    height: 38px;
+    width: 36px;
+    height: 36px;
   }
-  #booth .bx-priv,
   #booth .bx-gal small,
   #booth .bx-fx-btn small {
+    display: block !important;
+    font-size: 8.5px !important;
+  }
+  #booth .bx-priv {
     display: none;
   }
   #booth .bx-panel {
