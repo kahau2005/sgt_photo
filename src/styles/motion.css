@@ -1771,3 +1771,16 @@ a.ev-card:hover .go {
     display: none;
   }
 }
+
+/* Tối ưu hiệu năng trên di động (giải phóng GPU & CPU, chống giật lag khi cuộn trang) */
+@media (max-width: 768px) {
+  .grain-texture {
+    display: none !important;
+  }
+  .mesh-node {
+    animation: none !important;
+  }
+  .vivid-mesh {
+    filter: blur(40px) !important;
+  }
+}

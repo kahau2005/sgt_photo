@@ -1,7 +1,7 @@
 /* Trang chủ: hero (khung ảnh chính 5 sự kiện gần nhất, nền chuyển động), bộ đếm ngược tới sự kiện sắp diễn ra,
    danh sách sự kiện tại SECC (tìm theo tên sự kiện hoặc tên nhân sự, lọc năm / sảnh), photo booth chụp ảnh với khung Saigon Trade.
    Khách chỉ xem; đăng nhập admin thì có thêm khu Quản trị (thêm sự kiện, tải ảnh). Dữ liệu: GET /api/su-kien, GET /api/cai-dat */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { jget } from "../lib/api.js";
 import { useAuth } from "../lib/auth.js";
 import { liveEvent, nextEvent, timeText } from "../lib/countdown.js";
@@ -14,15 +14,17 @@ import { CountUp, Rotator, Split, useCardTilt } from "../ui/fx.jsx";
 import { HeroBg, Marquee } from "../ui/Decor.jsx";
 import Effects, { markReady } from "../ui/Effects.jsx";
 import Icon from "../ui/Icon.jsx";
-import EventForm from "../ui/EventForm.jsx";
-import UploadForm from "../ui/UploadForm.jsx";
 import HeroStack from "./HeroStack.jsx";
 import Countdown from "./Countdown.jsx";
 import PhotoSection from "./PhotoSection.jsx";
-import PhotoQuiz from "../event/PhotoQuiz.jsx";
-import Booth from "../booth/Booth.jsx";
 import ReelSection from "./ReelSection.jsx";
 import CameraFab, { Viewfinder } from "../ui/CameraFab.jsx";
+
+/* Lazy load các component nặng — chỉ tải khi người dùng thực sự mở/cuộn tới */
+const EventForm = lazy(() => import("../ui/EventForm.jsx"));
+const UploadForm = lazy(() => import("../ui/UploadForm.jsx"));
+const PhotoQuiz = lazy(() => import("../event/PhotoQuiz.jsx"));
+const Booth = lazy(() => import("../booth/Booth.jsx"));
 
 /* chữ xoay vòng trong tiêu đề hero */
 const ROT = ["hội chợ", "triển lãm", "hội nghị", "sự kiện"];
@@ -578,7 +580,9 @@ export default function HomePage() {
       {events && stats.photos >= 4 ? (
         <section className="section alt game-section" id="minigame">
           <div className="wrap">
-            <PhotoQuiz events={list} />
+            <Suspense fallback={null}>
+              <PhotoQuiz events={list} />
+            </Suspense>
           </div>
         </section>
       ) : null}
@@ -641,11 +645,13 @@ export default function HomePage() {
                 hidden={adminTab !== "event"}
               >
                 <div id="them-su-kien">
-                  <EventForm
-                    key={formKey}
-                    halls={settings ? settings.halls : []}
-                    onCreated={onCreated}
-                  />
+                  <Suspense fallback={<div className="loading-ph">Đang tải...</div>}>
+                    <EventForm
+                      key={formKey}
+                      halls={settings ? settings.halls : []}
+                      onCreated={onCreated}
+                    />
+                  </Suspense>
                 </div>
               </div>
               <div
@@ -656,15 +662,17 @@ export default function HomePage() {
                 hidden={adminTab !== "upload"}
               >
                 <div id="tai-anh">
-                  <UploadForm
-                    eventId={sel}
-                    events={list}
-                    onEventChange={setSel}
-                    onNewEvent={toAddEvent}
-                    departments={settings ? settings.departments : []}
-                    albumLink
-                    onUploaded={() => load()}
-                  />
+                  <Suspense fallback={<div className="loading-ph">Đang tải...</div>}>
+                    <UploadForm
+                      eventId={sel}
+                      events={list}
+                      onEventChange={setSel}
+                      onNewEvent={toAddEvent}
+                      departments={settings ? settings.departments : []}
+                      albumLink
+                      onUploaded={() => load()}
+                    />
+                  </Suspense>
                 </div>
               </div>
             </div>
@@ -675,22 +683,26 @@ export default function HomePage() {
       <Footer say={say} photos={list.map((e) => (e.group ? e.group.thumb : e.cover))} />
       <Viewfinder />
       <CameraFab onClick={() => openBooth("camera")} />
-      <Booth
-        open={booth.open}
-        mode={booth.mode}
-        seq={booth.seq}
-        title={live ? live.name : ""}
-        onClose={closeBooth}
-        say={say}
-        events={list}
-        live={live}
-        initialEventId={booth.eventId}
-        onShared={() => load()}
-        onPostReel={(photo) => {
-          closeBooth();
-          setCreateReelPhoto(photo);
-        }}
-      />
+      {booth.open ? (
+        <Suspense fallback={null}>
+          <Booth
+            open={booth.open}
+            mode={booth.mode}
+            seq={booth.seq}
+            title={live ? live.name : ""}
+            onClose={closeBooth}
+            say={say}
+            events={list}
+            live={live}
+            initialEventId={booth.eventId}
+            onShared={() => load()}
+            onPostReel={(photo) => {
+              closeBooth();
+              setCreateReelPhoto(photo);
+            }}
+          />
+        </Suspense>
+      ) : null}
       <Toast st={toast} />
     </>
   );
