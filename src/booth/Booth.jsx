@@ -6,6 +6,7 @@
    title: tên buổi in trên khung (buổi đang diễn ra hôm nay), trống thì in "Saigon Trade tại SECC".
    events / live: danh sách buổi để chọn khi chia sẻ (mặc định buổi đang diễn ra); onShared() sau khi chia sẻ xong (tải lại danh sách).
    Phần vẽ, camera, quay video, làm đẹp nằm trong engine.js; component này chỉ dựng giao diện và nối sự kiện. */
+import "../styles/booth.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createBoothEngine, MAX_REC, ratioLabel, isLandscape } from "./engine.js";
 import { isoWeek } from "./frames.js";

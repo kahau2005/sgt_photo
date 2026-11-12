@@ -6,6 +6,8 @@ const mm = (q) =>
 export const reduce = mm("(prefers-reduced-motion: reduce)");
 /** Có chuột (con trỏ chính xác) */
 export const fine = mm("(pointer:fine)");
+/** Giao diện gọn cho điện thoại và thiết bị cảm ứng. */
+export const mobile = mm("(max-width: 768px), (pointer: coarse)");
 
 /** localStorage / sessionStorage có thể bị chặn (cửa sổ ẩn danh, chặn cookie): luôn bọc try/catch */
 export function readStore(store, key, fallback) {

@@ -1,4 +1,6 @@
-import { useState, useRef, useCallback, useEffect } from "react";
+import { useState, useRef, useEffect } from "react";
+import { useReelDrag } from "./useReelDrag.js";
+import { thumbnail } from "../lib/thumbnail.js";
 import Icon from "../ui/Icon.jsx";
 import { openLogin } from "../ui/Chrome.jsx";
 
@@ -46,11 +48,6 @@ export default function ReelCard({
 
   const [photoIdx, setPhotoIdx] = useState(0);
   const [showHeartPop, setShowHeartPop] = useState(false);
-  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
-  const [isDragging, setIsDragging] = useState(false);
-
-  const dragStartRef = useRef({ x: 0, y: 0 });
-  const isDraggingRef = useRef(false);
   const lastTapRef = useRef(0);
 
   const photos = Array.isArray(reel.photos) ? reel.photos : [];
@@ -209,126 +206,22 @@ export default function ReelCard({
     lastTapRef.current = now;
   };
 
-  /* ==========================================================================
-     XỬ LÝ THAO TÁC VUỐT (Swipe Gestures)
-     ========================================================================== */
-  const handleTouchStart = (e) => {
-    if (!isTop) return;
-    // Không kích hoạt kéo thả nếu người dùng chạm vào nút, liên kết hoặc thanh hành động
-    if (
-      e.target.closest("button") ||
-      e.target.closest("a") ||
-      e.target.closest(".tinder-card-actions") ||
-      e.target.closest(".tinder-top-bar")
-    ) {
-      return;
-    }
-    isDraggingRef.current = true;
-    setIsDragging(true);
-    dragStartRef.current = {
-      x: e.touches[0].clientX,
-      y: e.touches[0].clientY,
-    };
-  };
-
-  const handleTouchMove = (e) => {
-    if (!isTop || !isDraggingRef.current) return;
-    const dx = e.touches[0].clientX - dragStartRef.current.x;
-    // Giữ cố định trục dọc (y = 0) để thao tác vuốt ngang tuyệt đối không làm thẻ bài bị đẩy lên
-    setDragOffset({ x: dx, y: 0 });
-  };
-
-  const handleTouchEnd = () => {
-    if (!isTop || !isDraggingRef.current) return;
-    isDraggingRef.current = false;
-    setIsDragging(false);
-
-    const { x } = dragOffset;
-    // Ngưỡng vuốt ngang (threshold 70px)
-    if (x > 75) {
-      // Vuốt phải: Thả tim + chuyển bài
-      if (!isLiked && user) onLike(reel.id);
-      onSwipe?.("right");
-    } else if (x < -75) {
-      // Vuốt trái: Chuyển bài tiếp theo
-      onSwipe?.("left");
-    } else {
-      // Trả thẻ bài về chính giữa
-      setDragOffset({ x: 0, y: 0 });
-    }
-  };
-
-  // Mouse Drag cho desktop (tuỳ chọn kèm nút)
-  const handleMouseDown = (e) => {
-    if (!isTop || e.button !== 0) return;
-    // Không bắt drag khi bấm vào nút hoặc link
-    if (e.target.closest("button") || e.target.closest("a")) return;
-    isDraggingRef.current = true;
-    setIsDragging(true);
-    dragStartRef.current = { x: e.clientX, y: e.clientY };
-
-    const onMouseMove = (ev) => {
-      if (!isDraggingRef.current) return;
-      const dx = ev.clientX - dragStartRef.current.x;
-      const dy = ev.clientY - dragStartRef.current.y;
-      setDragOffset({ x: dx, y: dy });
-    };
-
-    const onMouseUp = (ev) => {
-      isDraggingRef.current = false;
-      setIsDragging(false);
-      window.removeEventListener("mousemove", onMouseMove);
-      window.removeEventListener("mouseup", onMouseUp);
-
-      const dx = ev.clientX - dragStartRef.current.x;
-      const dy = ev.clientY - dragStartRef.current.y;
-      if (dx > 90) {
-        if (!isLiked && user) onLike(reel.id);
-        onSwipe?.("right");
-      } else if (dx < -90) {
-        onSwipe?.("left");
-      } else if (dy < -100) {
-        onSwipe?.("left");
-      } else {
-        setDragOffset({ x: 0, y: 0 });
-      }
-    };
-
-    window.addEventListener("mousemove", onMouseMove);
-    window.addEventListener("mouseup", onMouseUp);
-  };
+  const dragHandlers = useReelDrag({
+    enabled: isTop && isVisible && !flyOut,
+    onSwipe: (direction) => {
+      if (direction === "right" && !isLiked && user) onLike(reel.id);
+      onSwipe?.(direction);
+    },
+  });
 
   const authorName = reel.author?.name || "Thành viên Saigon Trade";
   const eventName =
     curPhoto?.eventName || photos.find((p) => p.eventName)?.eventName || "";
 
-  // Tính toán góc xoay khi vuốt
-  const rotateDeg = dragOffset.x * 0.08;
-  const isDraggingCard = isTop && isDragging && (dragOffset.x !== 0 || dragOffset.y !== 0);
-
-  // Hiệu ứng con dấu LIKE / PASS
-  const showLikeStamp = isDraggingCard && dragOffset.x > 35;
-  const showPassStamp = isDraggingCard && dragOffset.x < -35;
-
-  // Dynamic style cho thẻ bài
-  const cardStyle = isTop
-    ? {
-        transform: isDraggingCard
-          ? `translate(${dragOffset.x}px, ${dragOffset.y}px) rotate(${rotateDeg}deg)`
-          : undefined,
-      }
-    : undefined;
-
   return (
     <article
-      className={`tinder-card card-layer-${layer} ${isDraggingCard ? "is-dragging" : ""} ${
-        flyOut ? `fly-out-${flyOut}` : ""
-      }`}
-      style={cardStyle}
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
-      onMouseDown={handleMouseDown}
+      {...dragHandlers}
+      className={`tinder-card card-layer-${layer} ${flyOut ? `fly-out-${flyOut}` : ""}`}
       onClick={handleDoubleTap}
       id={`reel-${reel.id}`}
     >
@@ -418,7 +311,7 @@ export default function ReelCard({
               {videoError ? (
                 <div className="tinder-video-error">
                   <img
-                    src={curPhoto.thumb || curPhoto.src}
+                    src={thumbnail(curPhoto.thumb || curPhoto.src)}
                     alt=""
                     className="tinder-media"
                   />
@@ -436,7 +329,7 @@ export default function ReelCard({
               )}
               <img
                 ref={imgRef}
-                src={curPhoto.thumb || curPhoto.src}
+                src={thumbnail(curPhoto.thumb || curPhoto.src)}
                 alt=""
                 className={`tinder-media tinder-photo-img ${imgLoaded ? "is-loaded" : "is-loading"}`}
                 loading={layer <= 1 ? "eager" : "lazy"}
@@ -511,13 +404,13 @@ export default function ReelCard({
           <>
             <div
               className="tinder-stamp like"
-              style={{ opacity: showLikeStamp ? Math.min(1, dragOffset.x / 80) : 0 }}
+              style={{ opacity: "var(--drag-like, 0)" }}
             >
               THÍCH ❤️
             </div>
             <div
               className="tinder-stamp pass"
-              style={{ opacity: showPassStamp ? Math.min(1, Math.abs(dragOffset.x) / 80) : 0 }}
+              style={{ opacity: "var(--drag-pass, 0)" }}
             >
               TIẾP ⏩
             </div>

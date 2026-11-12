@@ -128,3 +128,11 @@ có thể xoá khi không cần nữa.
 - Poster Odoo được tạo lần đầu rồi lưu trong `server/media/odoo/`, dùng revision `write_date` để tránh nhầm ảnh cũ. Tạo tuần tự, gộp yêu cầu trùng, giới hạn 45 giây mỗi video; FFmpeg đọc qua HTTP Range để seek, không gửi cookie Odoo cho trình duyệt. Lần đầu với MOV lớn có thể mất vài chục giây. Nếu tạo lỗi, giữ ô video với nút mở, không tự tải video gốc ở lưới.
 - Đây là tối ưu tải thumbnail/ảnh. Video MOV gốc vẫn có thể không phát được trên trình duyệt thiếu codec tương ứng; chưa thêm transcoding cho video Odoo.
 - Kiểm tra: `node --test tests/videoPoster.test.js` (cần FFmpeg và quyền mở HTTP loopback), `npm run build`.
+
+## Hiệu năng homepage
+
+- Reel, minigame và preview Photo Booth chỉ mount khi cách viewport tối đa 400px; các link hash vẫn mở trực tiếp đúng mục. CSS Reel/Booth tải cùng component.
+- Mobile dùng 3 thẻ Reel, kéo thẻ bằng Pointer Events + `requestAnimationFrame`, nhường cuộn dọc và hủy gesture khi trình duyệt phát `pointercancel`.
+- Mobile bỏ intro/chờ chuyển trang, dùng nền hero tĩnh, giảm blur; animation trang trí tạm dừng khi section khuất hoặc tab ẩn.
+- Thumbnail Odoo trên homepage dùng `preview=webp&w=900` (ảnh nhỏ: `w=160`). API tạo WebP bằng `sharp`, giữ ảnh gốc, cache ở `server/media/odoo/previews/`, gộp request trùng và encode tuần tự. Thiếu `sharp` hoặc encode lỗi sẽ trả thumbnail cũ. Cần restart API sau khi cập nhật server nếu không chạy watch.
+- Kiểm tra: `node --test tests/imagePreview.test.js`, `npm run build`. Kiểm tra trình duyệt thêm các link `/#reel`, `/#minigame`, `/#chup-anh`, vuốt ngang Reel, cuộn dọc và mở Photo Booth từ nút nổi.
