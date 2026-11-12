@@ -141,17 +141,18 @@ export default function HeroStack({ events, say }) {
         {/* Dải lỗ đục phim trên (Sprocket Holes & Film Code) */}
         <div className="film-sprockets-bar top" aria-hidden="true">
           <div className="film-holes">
-            {[...Array(6)].map((_, i) => (
+            {[...Array(4)].map((_, i) => (
               <i key={i} className="film-hole" />
             ))}
           </div>
           <span className="film-brand-text">
             <Icon name="reel" size={13} />
-            <span>SGT COLOR FILM · 400 ISO</span>
+            <span className="film-brand-name">SGT COLOR FILM</span>
+            <span className="film-iso">· 400 ISO</span>
           </span>
           <span className="film-frame-code">{currentCard.expCode || "EXP 01"}</span>
           <div className="film-holes">
-            {[...Array(6)].map((_, i) => (
+            {[...Array(4)].map((_, i) => (
               <i key={i} className="film-hole" />
             ))}
           </div>
@@ -209,14 +210,14 @@ export default function HeroStack({ events, say }) {
         {/* Dải lỗ đục phim dưới (Barcode & Safety Film) */}
         <div className="film-sprockets-bar bottom" aria-hidden="true">
           <div className="film-holes">
-            {[...Array(6)].map((_, i) => (
+            {[...Array(4)].map((_, i) => (
               <i key={i} className="film-hole" />
             ))}
           </div>
           <span className="film-barcode-text">||| | |||| | ||| |</span>
           <span className="film-safety-text">SAFETY FILM · {VENUE.short}</span>
           <div className="film-holes">
-            {[...Array(6)].map((_, i) => (
+            {[...Array(4)].map((_, i) => (
               <i key={i} className="film-hole" />
             ))}
           </div>
@@ -235,7 +236,8 @@ export default function HeroStack({ events, say }) {
                 onClick={() => setActive(i)}
                 aria-label={`Khung ${i + 1}: ${card.title}`}
               >
-                {card.expCode}
+                <span className="dot-full">{card.expCode}</span>
+                <span className="dot-short">{String(i + 1).padStart(2, "0")}</span>
               </button>
             ))}
           </div>

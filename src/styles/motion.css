@@ -1019,6 +1019,11 @@ html[data-scrolled] .site-head {
   color: var(--ink-2);
   cursor: pointer;
   transition: all 0.25s var(--spring);
+  line-height: 1.2;
+}
+
+.film-dot .dot-short {
+  display: none;
 }
 
 .film-dot:hover {
@@ -1036,17 +1041,71 @@ html[data-scrolled] .site-head {
 
 @media (max-width: 640px) {
   .film-slider-wrap {
-    max-width: 92vw;
+    max-width: 94vw;
   }
   .film-carrier {
-    padding: 8px 10px 12px;
+    padding: 7px 8px 10px;
     border-radius: 16px;
+  }
+  .film-sprockets-bar {
+    font-size: 8.5px;
+    padding: 0 2px;
+    height: 19px;
+  }
+  .film-iso {
+    display: none;
+  }
+  .film-barcode-text {
+    display: none;
+  }
+  .film-brand-text {
+    font-size: 9px;
+    gap: 4px;
+  }
+  .film-frame-code {
+    font-size: 9px;
+  }
+  .film-safety-text {
+    font-size: 8.5px;
+  }
+  .film-holes {
+    gap: 4px;
+  }
+  .film-hole {
+    width: 8px;
+    height: 6px;
   }
   .film-viewport {
     aspect-ratio: 4 / 3;
   }
-  .film-holes .film-hole:nth-child(n+5) {
+  .film-caption-overlay {
+    padding: 24px 10px 8px;
+    gap: 8px;
+  }
+  .film-caption-title {
+    font-size: 13px;
+  }
+  .film-caption-sub {
+    font-size: 11px;
+  }
+  .film-album-btn {
+    padding: 4px 8px;
+    font-size: 11px;
+    gap: 3px;
+  }
+  .film-dot .dot-full {
     display: none;
+  }
+  .film-dot .dot-short {
+    display: inline;
+  }
+  .film-dot {
+    padding: 4px 6px;
+    font-size: 10px;
+  }
+  .film-controls {
+    gap: 6px;
+    margin-top: 10px;
   }
 }
 .stack-hint {
