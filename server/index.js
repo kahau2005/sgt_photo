@@ -22,6 +22,7 @@ try {
   sharp.cache({ files: 0 });
 } catch (e) {
   /* không có sharp: không đo được kích thước ảnh */
+  //test
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -118,7 +119,7 @@ function setSidCookie(req, res, token, maxAge) {
   res.setHeader(
     "Set-Cookie",
     `${SID}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}` +
-      (secureReq(req) ? "; Secure" : ""),
+    (secureReq(req) ? "; Secure" : ""),
   );
 }
 /** Người dùng của phiên (cookie st_sid) hoặc null; phiên hết hạn thì xoá */
@@ -151,12 +152,12 @@ const needAdmin = (req, res, next) =>
   isAdmin(req)
     ? next()
     : fail(
-        res,
-        req.user ? 403 : 401,
-        req.user
-          ? "Tài khoản của bạn không có quyền Quản trị album (nhóm SGT Album Web › Administrator trong Odoo)."
-          : "Bạn cần đăng nhập bằng tài khoản Odoo.",
-      );
+      res,
+      req.user ? 403 : 401,
+      req.user
+        ? "Tài khoản của bạn không có quyền Quản trị album (nhóm SGT Album Web › Administrator trong Odoo)."
+        : "Bạn cần đăng nhập bằng tài khoản Odoo.",
+    );
 const needUser = (req, res, next) =>
   req.user && fromPage(req)
     ? next()
@@ -596,7 +597,7 @@ app.post(
       const saved = await album.saveFilter(raw, req.user);
       console.log(
         `[filter] Đã lưu AR Filter "${saved.name}" (${saved.id}) vào Odoo` +
-          (req.user ? " bởi " + req.user.login : ""),
+        (req.user ? " bởi " + req.user.login : ""),
       );
       res.json({ ok: true, filter: saved });
     } catch (e) {
@@ -743,7 +744,7 @@ app.post(
     let list = [];
     try {
       list = await album.getReels();
-    } catch (e) {}
+    } catch (e) { }
     let reel = list.find((r) => r.id === id);
     if (!reel) {
       db.reels ||= [];
@@ -786,7 +787,7 @@ app.post(
     let list = [];
     try {
       list = await album.getReels();
-    } catch (e) {}
+    } catch (e) { }
     let reel = list.find((r) => r.id === id);
     if (!reel) {
       db.reels ||= [];
@@ -828,7 +829,7 @@ app.delete(
     let list = [];
     try {
       list = await album.getReels();
-    } catch (e) {}
+    } catch (e) { }
     let reel = list.find((r) => r.id === id);
     if (!reel) {
       db.reels ||= [];
@@ -885,9 +886,9 @@ app.get(
     const extras = who
       ? []
       : [
-          ["anh-chinh", "group_photo", e.group_photo_url, e.group_photo],
-          ["anh-bia", "cover_image", e.cover_url, e.cover_image],
-        ].filter((x) => x[2] || x[3]);
+        ["anh-chinh", "group_photo", e.group_photo_url, e.group_photo],
+        ["anh-bia", "cover_image", e.cover_url, e.cover_image],
+      ].filter((x) => x[2] || x[3]);
     const posters = who
       ? []
       : s.items.filter((it) => it.event_id[0] === e.id && (it.poster_url || it.poster));
@@ -935,15 +936,15 @@ app.get(
       entries.push(
         p.type === "video"
           ? {
-              name: base + "." + ((m.video_filename || "").split(".").pop().toLowerCase() || "mp4"),
-              data: () => album.videoData(m.id),
-              created: p.created,
-            }
+            name: base + "." + ((m.video_filename || "").split(".").pop().toLowerCase() || "mp4"),
+            data: () => album.videoData(m.id),
+            created: p.created,
+          }
           : {
-              name: base + ".jpg",
-              data: () => img("media", m.id, "image", m.write_date, m.cloudinary_url),
-              created: p.created,
-            },
+            name: base + ".jpg",
+            data: () => img("media", m.id, "image", m.write_date, m.cloudinary_url),
+            created: p.created,
+          },
       );
     }
     /* định dạng zip thường chỉ chứa được < 4 GB: báo trước thay vì gửi file hỏng */
@@ -1022,7 +1023,7 @@ app
   .listen(PORT, () => {
     console.log(
       `[api] http://localhost:${PORT}` +
-        (existsSync(DIST) ? "  (phục vụ kèm bản build dist/)" : ""),
+      (existsSync(DIST) ? "  (phục vụ kèm bản build dist/)" : ""),
     );
     if (!odoo.canPush)
       console.warn(
