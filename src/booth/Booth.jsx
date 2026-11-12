@@ -410,77 +410,77 @@ export default function Booth({
     };
   }, [eng, open, mode, seq]);
 
-  /* Tự động xoay icon & khung hình theo hướng thiết bị (hỗ trợ cả khi bật Khoá xoay màn hình trên điện thoại) */
+  /* Tự động xoay icon & khung hình theo hướng thiết bị */
+  const uLandRef = useRef(u.land);
+  const uRatioRef = useRef(u.ratio);
+  const iconRotRef = useRef(iconRot);
+  uLandRef.current = u.land;
+  uRatioRef.current = u.ratio;
+  iconRotRef.current = iconRot;
+
   useEffect(() => {
     if (!open) return undefined;
 
     let resizeTimer = null;
     const syncOrientation = () => {
+      const isLand = isLandscape();
       let angle = 0;
       if (window.screen?.orientation && typeof window.screen.orientation.angle === "number") {
         angle = window.screen.orientation.angle;
       } else if (typeof window.orientation === "number") {
         angle = window.orientation;
       }
-      if (angle === 90) setIconRot(90);
-      else if (angle === 270 || angle === -90) setIconRot(-90);
-      else if (angle === 180) setIconRot(180);
-      else {
-        if (window.innerWidth > window.innerHeight) setIconRot(90);
-        else setIconRot(0);
+
+      let newRot = 0;
+      if (angle === 90) newRot = 90;
+      else if (angle === 270 || angle === -90) newRot = -90;
+      else if (angle === 180) newRot = 180;
+      else if (isLand) newRot = 90;
+      else newRot = 0;
+
+      if (iconRotRef.current !== newRot) {
+        setIconRot(newRot);
       }
 
-      // Tự động chuyển đổi khung camera sang ngang / dọc
-      const land = isLandscape();
-      if (u.ratio !== "1:1") {
-        eng.setShape(u.ratio, land);
+      // Chỉ cập nhật khi trạng thái thực sự thay đổi để tránh vòng lặp giật nháy
+      if (uRatioRef.current !== "1:1" && uLandRef.current !== isLand) {
+        eng.setShape(uRatioRef.current, isLand);
       }
     };
 
-    const onTurnDebounced = () => {
+    const onTurn = () => {
       syncOrientation();
       if (resizeTimer) clearTimeout(resizeTimer);
       resizeTimer = setTimeout(syncOrientation, 150);
     };
 
-    onTurnDebounced();
-    window.addEventListener("resize", onTurnDebounced);
-    window.addEventListener("orientationchange", onTurnDebounced);
+    onTurn();
+    window.addEventListener("resize", onTurn);
+    window.addEventListener("orientationchange", onTurn);
     if (window.screen?.orientation) {
-      window.screen.orientation.addEventListener("change", onTurnDebounced);
+      window.screen.orientation.addEventListener("change", onTurn);
     }
 
-    let lastAngle = 0;
+    // Xoay icon theo cảm biến (có throttle 100ms và deadband chống rung giật)
+    let motionTimer = null;
     const onDeviceMotion = (e) => {
-      const gamma = e.gamma; // [-90, 90] độ nghiêng trái/phải
-      const beta = e.beta;   // [-180, 180] độ nghiêng trước/sau
+      if (motionTimer) return;
+      motionTimer = setTimeout(() => {
+        motionTimer = null;
+      }, 100);
+
+      const gamma = e.gamma;
+      const beta = e.beta;
       if (gamma === null || beta === null) return;
-      // Khi cầm máy để chụp ảnh/quay video (không đặt ngửa/úp phẳng trên bàn)
       if (Math.abs(beta) < 65) {
-        if (gamma > 45) {
-          // Xoay ngang sang phải
-          if (lastAngle !== -90) {
-            lastAngle = -90;
-            setIconRot(-90);
-            if (!u.land && u.ratio !== "1:1") eng.setShape(u.ratio, true);
-          }
-        } else if (gamma < -45) {
-          // Xoay ngang sang trái
-          if (lastAngle !== 90) {
-            lastAngle = 90;
-            setIconRot(90);
-            if (!u.land && u.ratio !== "1:1") eng.setShape(u.ratio, true);
-          }
-        } else if (Math.abs(gamma) < 25) {
-          // Dựng đứng máy (portrait)
-          if (lastAngle !== 0) {
-            lastAngle = 0;
-            setIconRot(0);
-            const isRealLandscape = window.innerWidth > window.innerHeight;
-            if (!isRealLandscape && u.land && u.ratio !== "1:1") {
-              eng.setShape(u.ratio, false);
-            }
-          }
+        let rot = iconRotRef.current;
+        if (gamma > 55) rot = -90;
+        else if (gamma < -55) rot = 90;
+        else if (Math.abs(gamma) < 25 && (rot === 90 || rot === -90)) {
+          if (!isLandscape()) rot = 0;
+        }
+        if (rot !== iconRotRef.current) {
+          setIconRot(rot);
         }
       }
     };
@@ -491,16 +491,17 @@ export default function Booth({
 
     return () => {
       if (resizeTimer) clearTimeout(resizeTimer);
-      window.removeEventListener("resize", onTurnDebounced);
-      window.removeEventListener("orientationchange", onTurnDebounced);
+      if (motionTimer) clearTimeout(motionTimer);
+      window.removeEventListener("resize", onTurn);
+      window.removeEventListener("orientationchange", onTurn);
       if (window.screen?.orientation) {
-        window.screen.orientation.removeEventListener("change", onTurnDebounced);
+        window.screen.orientation.removeEventListener("change", onTurn);
       }
       if (window.DeviceOrientationEvent) {
         window.removeEventListener("deviceorientation", onDeviceMotion, true);
       }
     };
-  }, [open, eng, u.land, u.ratio]);
+  }, [open, eng]);
 
   const onTab = (e, k) => {
     eng.setKey(k);

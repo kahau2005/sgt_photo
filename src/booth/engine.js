@@ -806,12 +806,15 @@ export function createBoothEngine() {
   function setShape(ratio, land) {
     if (S.rec || S.counting || !RATIOS[ratio]) return;
     const changed = ratio !== S.ratio || land !== S.land;
+    const ratioChanged = ratio !== S.ratio;
     S.ratio = ratio;
     S.land = !!land;
     if (!changed) return;
     applyDims();
     zoomReset(!!S.stream && !S.src);
-    if (S.stream && camKey() !== S.camKey) startCam();
+    /* Chỉ xin lại luồng camera khi tỉ lệ cảm biến thực sự đổi (3:4 <-> 9:16).
+       Tuyệt đối KHÔNG xin lại camera khi chỉ xoay ngang/dọc vì sẽ gây ngắt stream, giật nháy đen và không chụp được */
+    if (S.stream && ratioChanged && camKey() !== S.camKey) startCam();
   }
   function showHint() {
     set({ hint: true });
@@ -1161,7 +1164,9 @@ export function createBoothEngine() {
     const onTurn = () => {
       if (!S.open || S.ratio === "1:1") return;
       const land = isLandscape();
-      setShape(S.ratio, land);
+      if (S.land !== land) {
+        setShape(S.ratio, land);
+      }
     };
     const onTurnDebounced = () => {
       onTurn();
