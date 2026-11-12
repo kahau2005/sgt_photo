@@ -7,7 +7,7 @@
    events / live: danh sách buổi để chọn khi chia sẻ (mặc định buổi đang diễn ra); onShared() sau khi chia sẻ xong (tải lại danh sách).
    Phần vẽ, camera, quay video, làm đẹp nằm trong engine.js; component này chỉ dựng giao diện và nối sự kiện. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { createBoothEngine, MAX_REC, ratioLabel } from "./engine.js";
+import { createBoothEngine, MAX_REC, ratioLabel, isLandscape } from "./engine.js";
 import { isoWeek } from "./frames.js";
 import { FILTERS } from "./filters.js";
 import { LOOKS } from "./looks.js";
@@ -367,7 +367,14 @@ export default function Booth({
       const vw = root.clientWidth,
         vh = root.clientHeight,
         a = view.width / view.height || 9 / 16;
-      if (vw && vh) root.style.setProperty("--fw", Math.min(vw, vh * a) + "px");
+      if (vw && vh) {
+        // Khi xoay ngang trên điện thoại hoặc màn hình ngang thấp: bung full 100% chiều rộng
+        if (vw > vh && vh < 600) {
+          root.style.setProperty("--fw", vw + "px");
+        } else {
+          root.style.setProperty("--fw", Math.min(vw, vh * a) + "px");
+        }
+      }
     };
     lay();
     const ro = new ResizeObserver(lay),
@@ -407,7 +414,8 @@ export default function Booth({
   useEffect(() => {
     if (!open) return undefined;
 
-    const updateSysOrientation = () => {
+    let resizeTimer = null;
+    const syncOrientation = () => {
       let angle = 0;
       if (window.screen?.orientation && typeof window.screen.orientation.angle === "number") {
         angle = window.screen.orientation.angle;
@@ -417,14 +425,29 @@ export default function Booth({
       if (angle === 90) setIconRot(90);
       else if (angle === 270 || angle === -90) setIconRot(-90);
       else if (angle === 180) setIconRot(180);
-      else setIconRot(0);
+      else {
+        if (window.innerWidth > window.innerHeight) setIconRot(90);
+        else setIconRot(0);
+      }
+
+      // Tự động chuyển đổi khung camera sang ngang / dọc
+      const land = isLandscape();
+      if (u.ratio !== "1:1") {
+        eng.setShape(u.ratio, land);
+      }
     };
 
-    updateSysOrientation();
-    window.addEventListener("resize", updateSysOrientation);
-    window.addEventListener("orientationchange", updateSysOrientation);
+    const onTurnDebounced = () => {
+      syncOrientation();
+      if (resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(syncOrientation, 150);
+    };
+
+    onTurnDebounced();
+    window.addEventListener("resize", onTurnDebounced);
+    window.addEventListener("orientationchange", onTurnDebounced);
     if (window.screen?.orientation) {
-      window.screen.orientation.addEventListener("change", updateSysOrientation);
+      window.screen.orientation.addEventListener("change", onTurnDebounced);
     }
 
     let lastAngle = 0;
@@ -467,10 +490,11 @@ export default function Booth({
     }
 
     return () => {
-      window.removeEventListener("resize", updateSysOrientation);
-      window.removeEventListener("orientationchange", updateSysOrientation);
+      if (resizeTimer) clearTimeout(resizeTimer);
+      window.removeEventListener("resize", onTurnDebounced);
+      window.removeEventListener("orientationchange", onTurnDebounced);
       if (window.screen?.orientation) {
-        window.screen.orientation.removeEventListener("change", updateSysOrientation);
+        window.screen.orientation.removeEventListener("change", onTurnDebounced);
       }
       if (window.DeviceOrientationEvent) {
         window.removeEventListener("deviceorientation", onDeviceMotion, true);
@@ -531,6 +555,7 @@ export default function Booth({
       style={{ "--bx-icon-rot": `${iconRot}deg` }}
       data-rot={iconRot}
       data-land={u.land ? "true" : "false"}
+      data-ratio={u.ratio}
       aria-hidden={open ? undefined : "true"}
     >
       {/* khung ngắm: màn rộng thì nút nằm ngoài khung, điện thoại dọc thì nút đè lên như app camera; chạm vào khung ngắm tự đóng Bottom Sheet */}

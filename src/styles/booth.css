@@ -248,6 +248,12 @@ html.no-scroll {
   touch-action: none;
   cursor: grab;
 }
+/* Khi xoay ngang điện thoại hoặc ở chế độ khung hình ngang: bung full toàn màn hình, xoá viền đen hai bên */
+#booth.bx-land:not([data-ratio="1:1"]) #bxView,
+#booth[data-land="true"]:not([data-ratio="1:1"]) #bxView {
+  object-fit: cover;
+  object-position: center center;
+}
 #booth #bxView.grab {
   cursor: grabbing;
 }
@@ -1275,11 +1281,33 @@ html.no-scroll {
   color: var(--ink-2);
 }
 
-/* màn hình thấp / điện thoại cầm ngang: thu nhỏ nút, bỏ nhãn cột phải và dòng ghi chú */
+/* màn hình thấp / điện thoại cầm ngang: bung full toàn màn hình, thu nhỏ nút, bỏ nhãn cột phải và dòng ghi chú */
 @media (max-height: 560px) {
+  #booth:not([data-ratio="1:1"]) #bxView {
+    object-fit: cover !important;
+    object-position: center center !important;
+  }
+  #booth .bx-ui {
+    width: 100% !important;
+    max-width: 100% !important;
+    padding-left: calc(14px + env(safe-area-inset-left, 0px));
+    padding-right: calc(14px + env(safe-area-inset-right, 0px));
+  }
+  #booth .bx-top {
+    min-height: 40px;
+  }
+  #booth .bx-x {
+    width: 40px;
+    height: 40px;
+  }
   #booth .bx-rail {
-    gap: 8px;
-    top: calc(54px + env(safe-area-inset-top, 0px));
+    gap: 6px;
+    top: calc(46px + env(safe-area-inset-top, 0px));
+    right: calc(10px + env(safe-area-inset-right, 0px));
+  }
+  #booth .bx-rb {
+    width: 46px;
+    padding: 1px 0;
   }
   #booth .bx-rb small {
     display: none;
@@ -1289,16 +1317,25 @@ html.no-scroll {
     height: 22px;
   }
   #booth .bx-bottom {
-    gap: 6px;
+    gap: 5px;
+    bottom: calc(4px + env(safe-area-inset-bottom, 0px));
+  }
+  #booth .bx-mode {
+    gap: 4px;
+  }
+  #booth .bx-mode button {
+    height: 28px;
+    padding: 0 14px;
+    font-size: 12px;
   }
   #booth .bx-shut {
-    width: 62px;
-    height: 62px;
-    border-width: 4px;
+    width: 58px;
+    height: 58px;
+    border-width: 3.5px;
   }
   #booth .bx-shut i {
-    width: 48px;
-    height: 48px;
+    width: 44px;
+    height: 44px;
   }
   #booth .bx-gal span,
   #booth .bx-fx-btn .bx-fx-thumb {
