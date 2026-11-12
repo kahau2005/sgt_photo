@@ -92,6 +92,28 @@ const mq = (q) =>
   typeof window !== "undefined" && window.matchMedia ? window.matchMedia(q) : null;
 const TOUCH = !!(mq("(pointer: coarse)") && mq("(pointer: coarse)").matches),
   LANDQ = mq("(orientation: landscape)");
+
+/** Nhận diện thiết bị di động (điện thoại / máy tính bảng nhỏ) vs máy tính / laptop */
+export const isMobileDevice = () => {
+  if (typeof window === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  const isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+  const touchQuery = mq("(pointer: coarse)");
+  const hasTouch = (navigator.maxTouchPoints || 0) > 0 || (touchQuery && touchQuery.matches);
+  return isMobileUA || (hasTouch && Math.min(window.innerWidth, window.innerHeight) < 768);
+};
+
+/** Kiểm tra màn hình hoặc thiết bị đang ở hướng nằm ngang (landscape) */
+export const isLandscape = () => {
+  if (typeof window === "undefined") return true;
+  if (window.screen && window.screen.orientation && window.screen.orientation.type) {
+    return window.screen.orientation.type.includes("landscape");
+  }
+  if (typeof window.orientation !== "undefined") {
+    return Math.abs(window.orientation) === 90;
+  }
+  return LANDQ ? LANDQ.matches : window.innerWidth > window.innerHeight;
+};
 const PREVIEW_SHORT = 720,
   VIDEO_SHORT = 720,
   MIN_SHORT = 1080,
@@ -172,7 +194,7 @@ export function createBoothEngine() {
     lastType: "image/jpeg",
     /* khổ khung: tỉ lệ + xoay ngang; camKey = kiểu luồng camera đang xin (đổi thì mở lại camera) */
     ratio: "9:16",
-    land: false,
+    land: typeof window !== "undefined" ? (!isMobileDevice() || isLandscape()) : false,
     camKey: "",
     lastW: 0,
     lastH: 0,
@@ -247,9 +269,9 @@ export function createBoothEngine() {
     recSec: 0,
     resKind: "photo",
     ratio: "9:16",
-    land: false,
-    vw: 720,
-    vh: 1280,
+    land: typeof window !== "undefined" ? (!isMobileDevice() || isLandscape()) : false,
+    vw: typeof window !== "undefined" && (!isMobileDevice() || isLandscape()) ? 1280 : 720,
+    vh: typeof window !== "undefined" && (!isMobileDevice() || isLandscape()) ? 720 : 1280,
     facing: "user",
     cams: 0,
     flt: S.flt,
@@ -1056,8 +1078,14 @@ export function createBoothEngine() {
     S.ln = 0;
     S.info = frameInfo(S.title);
     set({ res: false });
-    if (TOUCH && LANDQ)
-      S.land = LANDQ.matches && S.ratio !== "1:1"; /* điện thoại: khung theo chiều đang cầm máy */
+    const mobile = isMobileDevice();
+    if (!mobile) {
+      /* laptop / máy tính: mặc định camera nằm ngang */
+      S.land = S.ratio !== "1:1";
+    } else {
+      /* điện thoại: khung theo chiều đang cầm máy (nằm ngang khi xoay ngang, dọc khi cầm dọc) */
+      S.land = isLandscape() && S.ratio !== "1:1";
+    }
     applyDims();
     if (document.fonts && document.fonts.load) {
       Promise.all(FONTS.map((f) => document.fonts.load(f, VI + " " + S.info.title))).catch(
@@ -1117,11 +1145,24 @@ export function createBoothEngine() {
     S.pick = d.pick;
     if (d.fx) S.fx = d.fx;
     applyDims();
-    /* điện thoại xoay ngang / dọc → khung xoay theo, như app camera */
+    /* điện thoại xoay ngang / dọc → tự động đổi tỉ lệ & khung ngắm tương ứng */
     const onTurn = () => {
-      if (TOUCH && S.open && S.ratio !== "1:1") setShape(S.ratio, LANDQ.matches);
+      if (!S.open || S.ratio === "1:1") return;
+      const mobile = isMobileDevice();
+      if (mobile) {
+        setShape(S.ratio, isLandscape());
+      } else {
+        /* trên máy tính / laptop: nếu đổi cỡ màn hình dọc/ngang */
+        setShape(S.ratio, isLandscape());
+      }
     };
-    if (TOUCH && LANDQ && LANDQ.addEventListener) LANDQ.addEventListener("change", onTurn);
+    if (LANDQ && LANDQ.addEventListener) LANDQ.addEventListener("change", onTurn);
+    if (typeof window !== "undefined") {
+      window.addEventListener("orientationchange", onTurn);
+      if (window.screen && window.screen.orientation && window.screen.orientation.addEventListener) {
+        window.screen.orientation.addEventListener("change", onTurn);
+      }
+    }
     /* kéo để dời ảnh, chụm hai ngón / cuộn chuột để thu phóng, chạm để lấy nét + vuốt chỉnh sáng */
     const pts = {};
     let drag = null,
@@ -1270,7 +1311,13 @@ export function createBoothEngine() {
       view.removeEventListener("pointercancel", up);
       view.removeEventListener("wheel", wheel);
       if (d.br) d.br.removeEventListener("change", store);
-      if (TOUCH && LANDQ && LANDQ.removeEventListener) LANDQ.removeEventListener("change", onTurn);
+      if (LANDQ && LANDQ.removeEventListener) LANDQ.removeEventListener("change", onTurn);
+      if (typeof window !== "undefined") {
+        window.removeEventListener("orientationchange", onTurn);
+        if (window.screen && window.screen.orientation && window.screen.orientation.removeEventListener) {
+          window.screen.orientation.removeEventListener("change", onTurn);
+        }
+      }
       view.classList.remove("grab");
       close();
     };
@@ -1559,6 +1606,7 @@ export function createBoothEngine() {
       setShape(RATIO_ORDER[(RATIO_ORDER.indexOf(S.ratio) + 1) % RATIO_ORDER.length], S.land),
     /** Xoay khung dọc ↔ ngang */
     toggleLand: () => setShape(S.ratio, !S.land),
+    setShape,
     /** 'photo' | 'video' (không đổi được khi đang quay / đếm ngược); sang video thì bật camera nếu đang dùng ảnh chọn từ máy */
     setMode: (m) => {
       if (S.rec || S.counting || S.mode === m) return;

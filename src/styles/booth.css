@@ -176,6 +176,7 @@ html.no-scroll {
   background: #07090c;
   color: #fff;
   font-family: var(--font);
+  --bx-icon-rot: 0deg;
 }
 #booth.on {
   display: block;
@@ -212,6 +213,22 @@ html.no-scroll {
 }
 #booth [hidden] {
   display: none !important;
+}
+
+/* Các thành phần icon và nhãn xoay mượt mà theo hướng xoay thiết bị */
+#booth .bx-x .ic,
+#booth .bx-pill i,
+#booth .bx-rb .ic,
+#booth .bx-rb small,
+#booth .bx-rb b,
+#booth .bx-gal span,
+#booth .bx-gal small,
+#booth .bx-fx-thumb,
+#booth .bx-fx-btn small,
+#booth .bx-mode button {
+  transform: rotate(var(--bx-icon-rot, 0deg));
+  transform-origin: center center;
+  transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2);
 }
 
 /* khung ngắm */

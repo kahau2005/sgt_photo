@@ -254,6 +254,8 @@ export default function Booth({
     [events],
   );
   const [frameEvId, setFrameEvId] = useState("");
+  /* góc xoay icon theo hướng cầm máy (0, 90, -90, 180 độ) */
+  const [iconRot, setIconRot] = useState(0);
 
   const openFilterPanel = (tab = "all") => {
     setFilterTab(tab);
@@ -401,6 +403,81 @@ export default function Booth({
     };
   }, [eng, open, mode, seq]);
 
+  /* Tự động xoay icon & khung hình theo hướng thiết bị (hỗ trợ cả khi bật Khoá xoay màn hình trên điện thoại) */
+  useEffect(() => {
+    if (!open) return undefined;
+
+    const updateSysOrientation = () => {
+      let angle = 0;
+      if (window.screen?.orientation && typeof window.screen.orientation.angle === "number") {
+        angle = window.screen.orientation.angle;
+      } else if (typeof window.orientation === "number") {
+        angle = window.orientation;
+      }
+      if (angle === 90) setIconRot(90);
+      else if (angle === 270 || angle === -90) setIconRot(-90);
+      else if (angle === 180) setIconRot(180);
+      else setIconRot(0);
+    };
+
+    updateSysOrientation();
+    window.addEventListener("resize", updateSysOrientation);
+    window.addEventListener("orientationchange", updateSysOrientation);
+    if (window.screen?.orientation) {
+      window.screen.orientation.addEventListener("change", updateSysOrientation);
+    }
+
+    let lastAngle = 0;
+    const onDeviceMotion = (e) => {
+      const gamma = e.gamma; // [-90, 90] độ nghiêng trái/phải
+      const beta = e.beta;   // [-180, 180] độ nghiêng trước/sau
+      if (gamma === null || beta === null) return;
+      // Khi cầm máy để chụp ảnh/quay video (không đặt ngửa/úp phẳng trên bàn)
+      if (Math.abs(beta) < 65) {
+        if (gamma > 45) {
+          // Xoay ngang sang phải
+          if (lastAngle !== -90) {
+            lastAngle = -90;
+            setIconRot(-90);
+            if (!u.land && u.ratio !== "1:1") eng.setShape(u.ratio, true);
+          }
+        } else if (gamma < -45) {
+          // Xoay ngang sang trái
+          if (lastAngle !== 90) {
+            lastAngle = 90;
+            setIconRot(90);
+            if (!u.land && u.ratio !== "1:1") eng.setShape(u.ratio, true);
+          }
+        } else if (Math.abs(gamma) < 25) {
+          // Dựng đứng máy (portrait)
+          if (lastAngle !== 0) {
+            lastAngle = 0;
+            setIconRot(0);
+            const isRealLandscape = window.innerWidth > window.innerHeight;
+            if (!isRealLandscape && u.land && u.ratio !== "1:1") {
+              eng.setShape(u.ratio, false);
+            }
+          }
+        }
+      }
+    };
+
+    if (window.DeviceOrientationEvent) {
+      window.addEventListener("deviceorientation", onDeviceMotion, true);
+    }
+
+    return () => {
+      window.removeEventListener("resize", updateSysOrientation);
+      window.removeEventListener("orientationchange", updateSysOrientation);
+      if (window.screen?.orientation) {
+        window.screen.orientation.removeEventListener("change", updateSysOrientation);
+      }
+      if (window.DeviceOrientationEvent) {
+        window.removeEventListener("deviceorientation", onDeviceMotion, true);
+      }
+    };
+  }, [open, eng, u.land, u.ratio]);
+
   const onTab = (e, k) => {
     eng.setKey(k);
     const b = e.currentTarget,
@@ -450,7 +527,10 @@ export default function Booth({
       aria-modal="true"
       aria-label={"Photo booth " + BRAND.name}
       ref={rootRef}
-      className={cls(open && "on", busy && "busy")}
+      className={cls(open && "on", busy && "busy", u.land && "bx-land")}
+      style={{ "--bx-icon-rot": `${iconRot}deg` }}
+      data-rot={iconRot}
+      data-land={u.land ? "true" : "false"}
       aria-hidden={open ? undefined : "true"}
     >
       {/* khung ngắm: màn rộng thì nút nằm ngoài khung, điện thoại dọc thì nút đè lên như app camera; chạm vào khung ngắm tự đóng Bottom Sheet */}
