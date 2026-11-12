@@ -61,6 +61,31 @@ export default function ReelSection({
     loadReels();
   }, [loadReels, user]);
 
+  // Chủ động tải trước ảnh thumbnail của 2 bài viết đầu tiên ngay khi có danh sách Reel
+  useEffect(() => {
+    if (!reels.length) return;
+    for (let i = 0; i < Math.min(2, reels.length); i++) {
+      const p = reels[i]?.photos?.[0];
+      const url = p?.thumb || p?.poster || p?.src;
+      if (url) {
+        const img = new Image();
+        img.src = url;
+      }
+    }
+  }, [reels]);
+
+  // Khi người dùng chuyển bài (currentIndex đổi), tải trước bài kế tiếp vào bộ nhớ đệm
+  useEffect(() => {
+    if (!reels.length) return;
+    const nextIdx = (currentIndex + 1) % reels.length;
+    const p = reels[nextIdx]?.photos?.[0];
+    const url = p?.thumb || p?.poster || p?.src;
+    if (url) {
+      const img = new Image();
+      img.src = url;
+    }
+  }, [reels, currentIndex]);
+
   // Khóa cuộn trang khi bảng bình luận đang mở
   useEffect(() => {
     if (activeCommentReel) {
@@ -335,7 +360,7 @@ export default function ReelSection({
                   .reverse()
                   .map(({ reel, layer }) => (
                     <ReelCard
-                      key={`${reel.id}-${layer}`}
+                      key={reel.id}
                       reel={reel}
                       layer={layer}
                       flyOut={layer === 0 ? flyOut : null}

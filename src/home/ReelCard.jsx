@@ -64,6 +64,18 @@ export default function ReelCard({
   const [isVideoLoading, setIsVideoLoading] = useState(curPhoto?.type === "video");
   const [videoError, setVideoError] = useState(false);
 
+  // Trạng thái nạp ảnh tĩnh (tránh màn hình đen khi đang tải)
+  const imgRef = useRef(null);
+  const [imgLoaded, setImgLoaded] = useState(false);
+
+  useEffect(() => {
+    if (imgRef.current?.complete && imgRef.current?.naturalWidth > 0) {
+      setImgLoaded(true);
+    } else {
+      setImgLoaded(false);
+    }
+  }, [curPhoto?.src, curPhoto?.thumb, photoIdx]);
+
   // Chỉ phát video khi thẻ bài đang ở vị trí trên cùng (isTop) VÀ mục Reel đang hiển thị trên màn hình (isVisible)
   useEffect(() => {
     if (!videoRef.current || curPhoto?.type !== "video") return;
@@ -325,6 +337,16 @@ export default function ReelCard({
         {curPhoto ? (
           curPhoto.type === "video" ? (
             <div className="tinder-video-wrap">
+              {/* Ảnh poster tĩnh luôn hiển thị trước, không bao giờ để lộ màn hình đen */}
+              {(curPhoto.thumb || curPhoto.poster || curPhoto.src) && (
+                <img
+                  src={curPhoto.thumb || curPhoto.poster || curPhoto.src}
+                  alt=""
+                  className="tinder-media tinder-video-poster"
+                  loading={layer <= 1 ? "eager" : "lazy"}
+                  draggable={false}
+                />
+              )}
               <video
                 ref={videoRef}
                 src={isTop ? curPhoto.src : undefined}
@@ -408,14 +430,21 @@ export default function ReelCard({
               ) : null}
             </div>
           ) : (
-            <img
-              src={curPhoto.src || curPhoto.thumb}
-              alt=""
-              className="tinder-media"
-              loading="lazy"
-              decoding="async"
-              draggable={false}
-            />
+            <div className="tinder-photo-wrap">
+              {!imgLoaded && (
+                <div className="tinder-media-skeleton" aria-hidden="true" />
+              )}
+              <img
+                ref={imgRef}
+                src={curPhoto.thumb || curPhoto.src}
+                alt=""
+                className={`tinder-media tinder-photo-img ${imgLoaded ? "is-loaded" : "is-loading"}`}
+                loading={layer <= 1 ? "eager" : "lazy"}
+                decoding="async"
+                draggable={false}
+                onLoad={() => setImgLoaded(true)}
+              />
+            </div>
           )
         ) : null}
 

@@ -104,7 +104,7 @@
   inset: 0;
   border-radius: 26px;
   overflow: hidden;
-  background: #11151a;
+  background: #181d24;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.28), 0 2px 10px rgba(0, 0, 0, 0.15);
   border: 1px solid rgba(255, 255, 255, 0.12);
   user-select: none;
@@ -209,6 +209,42 @@
   height: 100%;
   object-fit: cover;
   display: block;
+  transition: opacity 0.25s ease-out;
+}
+
+.tinder-photo-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #181d24;
+}
+
+.tinder-photo-img.is-loading {
+  opacity: 0;
+}
+
+.tinder-photo-img.is-loaded {
+  opacity: 1;
+}
+
+/* Skeleton shimmer hiệu ứng nạp thẻ mượt mà thay thế hoàn toàn vùng đen */
+.tinder-media-skeleton {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, #181d24 8%, #252e3a 20%, #181d24 35%);
+  background-size: 200% 100%;
+  animation: tinderShimmer 1.4s ease-in-out infinite;
+  z-index: 1;
+}
+
+@keyframes tinderShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
 }
 
 /* Khung chứa Video & Bộ điều khiển Player */
@@ -216,16 +252,27 @@
   position: relative;
   width: 100%;
   height: 100%;
-  background: #0f1319;
+  background: #181d24;
   overflow: hidden;
 }
 
+.tinder-video-poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 1;
+}
+
 .tinder-video-wrap video {
+  position: relative;
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
-  background: #0f1319;
+  background: transparent;
+  z-index: 2;
 }
 
 /* Nút bật/tắt tiếng âm thanh */
