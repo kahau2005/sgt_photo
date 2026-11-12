@@ -697,437 +697,348 @@ html[data-scrolled] .site-head {
   }
 }
 
-/* ---------- Chồng ảnh in ---------- */
-.stack-wrap {
+/* ---------- Cinematic Film Strip Slider (Dải phim điện ảnh 35mm) ---------- */
+.film-slider-wrap {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  perspective: 1200px;
-  padding: 26px 0 0;
-  z-index: 2;
-}
-.stack-float {
-  animation: bobble 6s ease-in-out infinite;
-}
-@keyframes bobble {
-  50% {
-    transform: translateY(-10px);
-  }
-}
-/* hộp chứa cố định --sw × --sh; mỗi tấm tự co giãn theo tỉ lệ ảnh --r cho vừa hộp (ảnh ngang → tấm ngang, ảnh đứng → tấm đứng).
-   --iw = bề rộng ảnh trong tấm: giới hạn bởi bề rộng hộp, hoặc bởi chiều cao hộp trừ viền + chú thích (76px) */
-.stack {
-  --sw: min(480px, 86vw);
-  --sh: min(450px, 92vw);
-  position: relative;
-  width: var(--sw);
-  height: var(--sh);
-  display: grid;
-  place-items: center;
-  transform-style: preserve-3d;
-  will-change: transform;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.pc {
-  --iw: min(calc(var(--sw) - 24px), calc((var(--sh) - 76px) * var(--r, 1.3333)));
-  grid-area: 1/1;
-  position: relative;
-  width: calc(var(--iw) + 24px);
-  margin: 0;
-  padding: 12px 12px 0;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-  border-radius: 14px;
-  box-shadow:
-    0 24px 48px -6px rgba(184, 30, 32, 0.18),
-    0 8px 18px rgba(0, 0, 0, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  transition:
-    transform 0.8s var(--spring),
-    filter 0.8s,
-    width 0.5s var(--soft);
-  backface-visibility: hidden;
-  user-select: none;
-}
-.pc-img {
-  position: relative;
-  flex: none;
   width: 100%;
-  aspect-ratio: var(--r, 1.3333);
-  overflow: hidden;
-  border-radius: 8px;
-  background: var(--slate);
+  max-width: 520px;
+  margin: 0 auto;
+  user-select: none;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
 }
-.pc-img img {
-  display: block;
+
+/* Khung dải phim 35mm phong cách máy ảnh cơ Analog */
+.film-carrier {
+  position: relative;
+  background: #11151a;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 20px;
+  padding: 10px 14px 14px;
+  box-shadow: 
+    0 22px 50px -8px rgba(0, 0, 0, 0.42),
+    0 6px 18px rgba(184, 30, 32, 0.12),
+    inset 0 1px 1px rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.film-carrier:hover {
+  box-shadow: 
+    0 26px 56px -6px rgba(0, 0, 0, 0.52),
+    0 8px 24px rgba(184, 30, 32, 0.18);
+  transform: translateY(-2px);
+}
+
+/* Dải lỗ đục phim trên và dưới (Film Sprocket Holes) */
+.film-sprockets-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 22px;
+  padding: 0 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.16em;
+  color: rgba(255, 255, 255, 0.5);
+  text-transform: uppercase;
+}
+
+.film-sprockets-bar.top {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 10px;
+}
+
+.film-sprockets-bar.bottom {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  margin-top: 10px;
+}
+
+.film-holes {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+
+.film-hole {
+  width: 11px;
+  height: 8px;
+  background: #000;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 2px;
+}
+
+.film-brand-text {
+  color: #f59e0b;
+  font-size: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.film-brand-text .ic {
+  color: #f59e0b;
+}
+
+.film-frame-code {
+  color: #ef4444;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.film-barcode-text {
+  letter-spacing: 2px;
+  font-size: 9px;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.film-safety-text {
+  font-size: 9.5px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+/* Vùng cửa sổ trượt (Film Viewport) */
+.film-viewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0b0e13;
+  border: 1.5px solid rgba(255, 255, 255, 0.12);
+}
+
+/* Track trượt ngang (100% GPU compositor) */
+.film-track {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  transition: transform 0.55s cubic-bezier(0.2, 0.8, 0.25, 1);
+  will-change: transform;
+}
+
+/* Từng khung hình phim */
+.film-slide {
+  position: relative;
+  flex: 0 0 100%;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.film-slide-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+  transition: transform 0.4s ease;
 }
-.pc-img::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.28), transparent 45%);
-  opacity: 0;
-  transition: opacity 0.4s;
-  pointer-events: none;
+
+.film-slide:hover .film-slide-img {
+  transform: scale(1.02);
 }
-.pc.k0 .pc-img::after {
-  opacity: 1;
-}
-.pc-ph {
-  position: absolute;
-  inset: 0;
+
+.film-empty-box {
+  width: 100%;
+  height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  background:
-    radial-gradient(circle at 78% 12%, rgba(184, 30, 32, 0.55), transparent 58%),
-    linear-gradient(160deg, #3a4a5c, var(--slate-deep));
+  background: linear-gradient(135deg, #1e293b, #0f172a);
+  color: #fff;
+  gap: 8px;
 }
-.pc-ph span {
-  font-size: clamp(56px, 9vw, 88px);
-  line-height: 1;
+
+.film-empty-box span {
+  font-size: 36px;
   font-weight: 800;
-  color: transparent;
-  -webkit-text-stroke: 1.5px rgba(255, 255, 255, 0.92);
+  letter-spacing: -0.02em;
 }
-.pc-ph small {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.34em;
+
+.film-empty-box small {
+  font-size: 13px;
   color: rgba(255, 255, 255, 0.6);
 }
-.pc figcaption {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 4px 14px;
-  color: var(--ink);
-  min-width: 0;
+
+/* Vệt sáng quét ống kính máy ảnh cơ khi chuyển khung */
+.film-gleam-line {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 140%;
+  height: 100%;
+  background: linear-gradient(
+    105deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.25) 45%,
+    rgba(255, 255, 255, 0.55) 50%,
+    rgba(255, 255, 255, 0.25) 55%,
+    transparent 80%
+  );
+  transform: translateX(-140%);
+  pointer-events: none;
+  z-index: 2;
 }
-.pc-t {
+
+.film-slide.is-active .film-gleam-line {
+  animation: filmGleam 0.65s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes filmGleam {
+  0% { transform: translateX(-140%); }
+  100% { transform: translateX(140%); }
+}
+
+/* Thẻ thông tin sự kiện dạng Slate trên phim */
+.film-caption-overlay {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 34px 16px 12px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.4) 60%, transparent 100%);
   display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  z-index: 3;
+}
+
+.film-caption-meta {
+  min-width: 0;
   flex: 1;
-  flex-direction: column;
-  min-width: 0;
 }
-.pc-link {
-  flex: none;
-  padding: 6px 12px;
-  border-radius: 8px;
-  background: var(--red-soft);
-  color: var(--red);
+
+.film-caption-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 750;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+
+.film-caption-sub {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.78);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.film-album-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 13px;
+  border-radius: 99px;
+  background: var(--red);
+  color: #fff;
   font-size: 12px;
   font-weight: 700;
   text-decoration: none;
-  transition:
-    background 0.2s,
-    transform 0.2s;
+  box-shadow: 0 4px 12px rgba(184, 30, 32, 0.4);
+  transition: transform 0.2s, background 0.2s;
 }
-.pc-link:hover {
-  background: #f6dcdc;
+
+.film-album-btn:hover {
+  background: #d32729;
   transform: translateY(-1px);
 }
-.pc:not(.k0) .pc-link {
-  visibility: hidden;
-}
-/* tấm phía sau có thể to hơn tấm trước (khác tỉ lệ ảnh) → ẩn chú thích cho gọn */
-.pc figcaption {
-  transition: opacity 0.4s;
-}
-.pc:not(.k0) figcaption {
-  opacity: 0;
-}
-.pc figcaption b {
-  font-size: 14px;
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.pc figcaption small {
-  font-size: 12px;
-  color: var(--ink-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* băng dính trong suốt giữ ảnh */
-.tape {
-  position: absolute;
-  left: 50%;
-  top: -10px;
-  z-index: 2;
-  width: 84px;
-  height: 22px;
-  translate: -50% 0;
-  rotate: -3deg;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.62);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
-}
-.pc:nth-child(2) .tape {
-  rotate: 4deg;
-  left: 36%;
-}
-.pc:nth-child(3) .tape {
-  rotate: -5deg;
-  left: 62%;
-}
-.pc:nth-child(4) .tape {
-  rotate: 2deg;
-}
-.pc.k0 {
-  transform: translateZ(40px) rotate(-2.5deg);
-}
-.pc.k1 {
-  transform: translate3d(26px, -14px, 0) rotate(5deg);
-  filter: brightness(0.92);
-}
-.pc.k2 {
-  transform: translate3d(-30px, 10px, -40px) rotate(-7deg);
-  filter: brightness(0.84);
-}
-.pc.k3 {
-  transform: translate3d(34px, 18px, -80px) rotate(9deg);
-  filter: brightness(0.76);
-}
-.pc.k4 {
-  transform: translate3d(-38px, 22px, -120px) rotate(-11deg);
-  filter: brightness(0.68);
-}
-.stack:hover .pc.k0 {
-  transform: translateZ(56px) rotate(-1deg) scale(1.03);
-}
-.pc.leave {
-  animation: pcLeave 0.5s var(--ease-io) forwards;
-}
-@keyframes pcLeave {
-  30% {
-    transform: translate3d(0, -28px, 60px) rotate(-6deg) scale(1.04);
-  }
-  100% {
-    transform: translate3d(115%, -30%, 80px) rotate(28deg) scale(0.9);
-    opacity: 0;
-  }
-}
-.pc.ret {
-  animation: pcRet 0.6s var(--spring) both;
-}
-@keyframes pcRet {
-  from {
-    opacity: 0;
-    scale: 0.82;
-  }
-}
-/* khung ngắm + khung lấy nét + REC */
-/* khung ngắm + màn trập ôm tấm trên cùng (cách 20px mỗi bên), đổi cỡ mượt khi chuyển sang ảnh khác tỉ lệ */
-.vf,
-.shutter {
-  --iw0: min(calc(var(--sw) - 24px), calc((var(--sh) - 76px) * var(--r0, 1.3333)));
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: calc(var(--iw0) + 64px);
-  height: calc(var(--iw0) / var(--r0, 1.3333) + 116px);
-  transition:
-    width 0.6s var(--spring),
-    height 0.6s var(--spring);
-  pointer-events: none;
-}
-.vf {
-  transform: translate(-50%, -50%) translateZ(70px);
-}
-.vf i {
-  position: absolute;
-  width: 30px;
-  height: 30px;
-  border: 3px solid rgba(255, 255, 255, 0.9);
-  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.2));
-}
-.vf i:nth-child(1) {
-  left: 0;
-  top: 0;
-  border-right: 0;
-  border-bottom: 0;
-  border-top-left-radius: 8px;
-}
-.vf i:nth-child(2) {
-  right: 0;
-  top: 0;
-  border-left: 0;
-  border-bottom: 0;
-  border-top-right-radius: 8px;
-}
-.vf i:nth-child(3) {
-  left: 0;
-  bottom: 0;
-  border-right: 0;
-  border-top: 0;
-  border-bottom-left-radius: 8px;
-}
-.vf i:nth-child(4) {
-  right: 0;
-  bottom: 0;
-  border-left: 0;
-  border-top: 0;
-  border-bottom-right-radius: 8px;
-}
-.vf .af {
-  position: absolute;
-  left: 50%;
-  top: 44%;
-  width: 30%;
-  aspect-ratio: 1;
-  translate: -50% -50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.9);
-  border-radius: 12px;
-  opacity: 0;
-}
-.stack.focus .vf .af {
-  animation: af 1.3s 0.2s var(--soft) both;
-}
-.stack.shoot .vf .af {
-  animation: af 0.7s var(--soft) both;
-}
-/* màn trập: hai nửa đóng lại rồi mở ra + chớp trắng, chỉ dùng transform / opacity */
-.shutter {
-  transform: translate(-50%, -50%) translateZ(76px);
-  overflow: hidden;
-  border-radius: 6px;
-}
-.shutter::before,
-.shutter::after {
-  content: "";
-  position: absolute;
-  z-index: 1;
-  left: 0;
-  right: 0;
-  height: 50.5%;
-  background: #0e1319;
-  transform: scaleY(0);
-}
-.shutter::before {
-  top: 0;
-  transform-origin: 50% 0;
-}
-.shutter::after {
-  bottom: 0;
-  transform-origin: 50% 100%;
-}
-.shutter i {
-  position: absolute;
-  inset: 0;
-  background: #fff;
-  opacity: 0;
-} /* chớp nằm dưới hai tấm màn: chỉ thấy khi màn mở ra */
-.stack.shoot .shutter::before,
-.stack.shoot .shutter::after {
-  animation: shut 0.44s var(--ease-io);
-}
-.stack.shoot .shutter i {
-  animation: shutFlash 0.5s ease-out 0.19s;
-}
-@keyframes shut {
-  0%,
-  100% {
-    transform: scaleY(0);
-  }
-  42%,
-  55% {
-    transform: scaleY(1);
-  }
-}
-@keyframes shutFlash {
-  0% {
-    opacity: 0.55;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-.stack-dots {
+
+/* Thanh điều khiển dưới dải phim */
+.film-controls {
   display: flex;
-  gap: 8px;
-  margin-top: 32px;
-}
-.stack-dots button {
-  width: 9px;
-  height: 9px;
-  padding: 0;
-  border: 0;
-  border-radius: 99px;
-  background: rgba(184, 30, 32, 0.2);
-  cursor: pointer;
-  transition:
-    width 0.45s var(--spring),
-    background 0.3s;
-}
-.stack-dots button:hover {
-  background: rgba(184, 30, 32, 0.5);
-}
-.stack-dots button.on {
-  width: 26px;
-  background: var(--red);
-}
-@keyframes af {
-  0% {
-    opacity: 0;
-    scale: 1.7;
-  }
-  35% {
-    opacity: 1;
-    scale: 1;
-  }
-  55% {
-    opacity: 0.2;
-  }
-  70% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    scale: 1;
-  }
-}
-.rec {
-  position: absolute;
-  left: 32px;
-  top: 12px;
-  display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 5px 12px;
-  border-radius: 99px;
-  background: rgba(18, 22, 27, 0.82);
-  color: #fff;
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  font-variant-numeric: tabular-nums;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 14px;
 }
-.rec b {
-  width: 8px;
-  height: 8px;
+
+.film-nav-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.film-nav-btn {
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
-  background: var(--hi);
-  animation: blink 1.2s steps(2) infinite;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  background: rgba(255, 255, 255, 0.95);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+  transition: transform 0.2s var(--spring), background 0.2s, border-color 0.2s;
 }
-.rec span {
-  font-weight: 500;
-  opacity: 0.8;
+
+.film-nav-btn:hover {
+  background: #fff;
+  color: var(--red);
+  border-color: var(--red);
+  transform: scale(1.08);
 }
-@keyframes blink {
-  50% {
-    opacity: 0;
+
+.film-pagination {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.film-dot {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 10.5px;
+  font-weight: 750;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: all 0.25s var(--spring);
+}
+
+.film-dot:hover {
+  background: #fff;
+  color: var(--red);
+}
+
+.film-dot.is-active {
+  background: var(--red);
+  color: #fff;
+  border-color: var(--red);
+  transform: scale(1.04);
+  box-shadow: 0 2px 8px rgba(184, 30, 32, 0.25);
+}
+
+@media (max-width: 640px) {
+  .film-slider-wrap {
+    max-width: 92vw;
+  }
+  .film-carrier {
+    padding: 8px 10px 12px;
+    border-radius: 16px;
+  }
+  .film-viewport {
+    aspect-ratio: 4 / 3;
+  }
+  .film-holes .film-hole:nth-child(n+5) {
+    display: none;
   }
 }
 .stack-hint {
@@ -1709,9 +1620,7 @@ a.ev-card:hover .go {
 /* ---------- Tiết kiệm: tạm dừng khi khuất màn hình, chế độ nhẹ ---------- */
 .hero[data-off] .fl,
 .hero[data-off] .mq-track,
-.hero[data-off] .stack-float,
 .hero[data-off] .rec b,
-.hero[data-off] .stack-hint::before,
 .hero[data-off] .btn-shine::after,
 .tk[data-off] .tk-top i,
 .tk[data-off] .tk-left small i {
@@ -1719,11 +1628,9 @@ a.ev-card:hover .go {
 }
 /* chế độ nhẹ: giữ .blob vì chạy bằng GPU transform rất nhẹ */
 .fx-lite .mq-track,
-.fx-lite .stack-float,
 .fx-lite .hero-cta .btn-shine::after,
 .fx-lite .drop-ic,
 .fx-lite .empty-ic,
-.fx-lite .stack-hint::before,
 .fx-lite .tk-top i,
 .fx-lite .tk-left small i,
 .fx-lite .al-frames i {
@@ -1748,14 +1655,6 @@ a.ev-card:hover .go {
   }
 }
 @media (max-width: 640px) {
-  .stack {
-    --sw: min(340px, 86vw);
-    --sh: min(330px, 88vw);
-  }
-  .vf i {
-    width: 22px;
-    height: 22px;
-  }
   .mq-row span {
     font-size: 20px;
   }
