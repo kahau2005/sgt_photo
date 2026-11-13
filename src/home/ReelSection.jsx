@@ -9,11 +9,7 @@ import ReelCard from "./ReelCard.jsx";
 
 const CreateReelModal = lazy(() => import("./CreateReelModal.jsx"));
 
-export default function ReelSection({
-  say,
-  createReelPhoto,
-  onClearCreateReelPhoto,
-}) {
+export default function ReelSection({ say, createReelPhoto, onClearCreateReelPhoto }) {
   const { user } = useAuth();
   const [reels, setReels] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -108,7 +104,13 @@ export default function ReelSection({
   useEffect(() => {
     const handleKeyDown = (e) => {
       // Không bắt phím khi đang nhập bình luận hoặc modal đang mở
-      if (!isSectionVisible || modalOpen || activeCommentReel || e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") {
+      if (
+        !isSectionVisible ||
+        modalOpen ||
+        activeCommentReel ||
+        e.target.tagName === "INPUT" ||
+        e.target.tagName === "TEXTAREA"
+      ) {
         return;
       }
       if (e.key === "ArrowRight" || e.key === "ArrowDown") {
@@ -138,9 +140,7 @@ export default function ReelSection({
       const res = await jpost(`/api/reels/${reelId}/like`, {});
       setReels((prev) =>
         prev.map((r) =>
-          r.id === reelId
-            ? { ...r, isLiked: res.isLiked, likeCount: res.likeCount }
-            : r,
+          r.id === reelId ? { ...r, isLiked: res.isLiked, likeCount: res.likeCount } : r,
         ),
       );
     } catch (err) {
@@ -245,17 +245,13 @@ export default function ReelSection({
             <p className="eyebrow dark rv">Khoảnh khắc & Thước phim</p>
             <h2 className="rv-f">Bảng tin Reel Saigon Trade</h2>
             <p className="sec-sub rv" style={{ "--i": 2 }}>
-              Lướt xem khoảnh khắc các sự kiện SECC theo phong cách thẻ bài hiện đại.
-              Vuốt hoặc dùng phím điều hướng để khám phá!
+              Lướt xem khoảnh khắc các sự kiện SECC theo phong cách thẻ bài hiện đại. Vuốt hoặc dùng
+              phím điều hướng để khám phá!
             </p>
           </div>
 
           <div className="reel-head-acts rv" style={{ "--i": 3 }}>
-            <button
-              type="button"
-              className="btn btn-primary btn-shine"
-              onClick={handleOpenCreate}
-            >
+            <button type="button" className="btn btn-primary btn-shine" onClick={handleOpenCreate}>
               <Icon name="plus" size={17} />
               Đăng Reel mới
             </button>
@@ -270,14 +266,11 @@ export default function ReelSection({
                 <Icon name="lock" size={18} />
               </span>
               <span>
-                Đăng nhập bằng tài khoản Odoo của Saigon Trade để thả tim, bình luận và đăng bài viết Reel của bạn!
+                Đăng nhập bằng tài khoản Odoo của Saigon Trade để thả tim, bình luận và đăng bài
+                viết Reel của bạn!
               </span>
             </div>
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              onClick={openLogin}
-            >
+            <button type="button" className="btn btn-outline btn-sm" onClick={openLogin}>
               Đăng nhập ngay
             </button>
           </div>
@@ -298,11 +291,7 @@ export default function ReelSection({
               <p style={{ color: "var(--ink-2)", margin: "8px 0 20px" }}>
                 Hãy là người đầu tiên chia sẻ khoảnh khắc sự kiện cùng đồng đội!
               </p>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={handleOpenCreate}
-              >
+              <button type="button" className="btn btn-primary" onClick={handleOpenCreate}>
                 <Icon name="plus" size={16} />
                 Đăng bài viết đầu tiên
               </button>
@@ -445,9 +434,7 @@ export default function ReelSection({
               ) : (
                 activeCommentReel.comments.map((c) => (
                   <div key={c.id} className="tinder-comment-item">
-                    <span className="tinder-comment-author">
-                      {c.author?.name || "Thành viên"}:
-                    </span>
+                    <span className="tinder-comment-author">{c.author?.name || "Thành viên"}:</span>
                     <div>
                       <span className="tinder-comment-text">{c.text}</span>
                       <div className="tinder-comment-time">

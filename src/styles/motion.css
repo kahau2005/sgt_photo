@@ -716,16 +716,18 @@ html[data-scrolled] .site-head {
   border: 1.5px solid rgba(184, 30, 32, 0.16);
   border-radius: 20px;
   padding: 10px 14px 14px;
-  box-shadow: 
+  box-shadow:
     0 18px 44px rgba(184, 30, 32, 0.08),
     0 4px 16px rgba(0, 0, 0, 0.04),
     inset 0 1px 1px #fff;
   overflow: hidden;
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  transition:
+    transform 0.3s ease,
+    box-shadow 0.3s ease;
 }
 
 .film-carrier:hover {
-  box-shadow: 
+  box-shadow:
     0 24px 50px rgba(184, 30, 32, 0.14),
     0 8px 24px rgba(0, 0, 0, 0.06);
   transform: translateY(-2px);
@@ -899,8 +901,12 @@ html[data-scrolled] .site-head {
 }
 
 @keyframes filmGleam {
-  0% { transform: translateX(-140%); }
-  100% { transform: translateX(140%); }
+  0% {
+    transform: translateX(-140%);
+  }
+  100% {
+    transform: translateX(140%);
+  }
 }
 
 /* Thẻ thông tin sự kiện dạng Slate trên phim */
@@ -910,7 +916,12 @@ html[data-scrolled] .site-head {
   left: 0;
   right: 0;
   padding: 34px 16px 12px;
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.4) 60%, transparent 100%);
+  background: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.88) 0%,
+    rgba(0, 0, 0, 0.4) 60%,
+    transparent 100%
+  );
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -956,7 +967,9 @@ html[data-scrolled] .site-head {
   font-weight: 700;
   text-decoration: none;
   box-shadow: 0 4px 12px rgba(184, 30, 32, 0.4);
-  transition: transform 0.2s, background 0.2s;
+  transition:
+    transform 0.2s,
+    background 0.2s;
 }
 
 .film-album-btn:hover {
@@ -991,7 +1004,10 @@ html[data-scrolled] .site-head {
   justify-content: center;
   cursor: pointer;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
-  transition: transform 0.2s var(--spring), background 0.2s, border-color 0.2s;
+  transition:
+    transform 0.2s var(--spring),
+    background 0.2s,
+    border-color 0.2s;
 }
 
 .film-nav-btn:hover {
@@ -1454,12 +1470,8 @@ a.ev-card:hover .go {
   z-index: 1000;
   pointer-events: none;
 }
-.curtain.intro,
-.curtain.in,
-.curtain.enter {
-  pointer-events: auto;
-}
 .curtain.intro {
+  pointer-events: auto;
   cursor: pointer;
 }
 .cv-front {
@@ -1485,12 +1497,8 @@ a.ev-card:hover .go {
   width: clamp(120px, 15vw, 180px);
   height: clamp(120px, 15vw, 180px);
 }
-/* logo chỉ nảy ở intro và lúc rời trang; trang mới (enter / out) giữ logo đứng yên đúng như khung cuối trang trước */
 .curtain.intro .cv-logo {
   animation: logoPop 0.8s var(--spring) both;
-}
-.curtain.in .cv-logo {
-  animation: logoPop 0.45s var(--spring) both;
 }
 @keyframes logoPop {
   from {
@@ -1517,13 +1525,6 @@ a.ev-card:hover .go {
 }
 .curtain.intro .cv-mark path + path {
   animation-delay: 0.35s;
-}
-/* rời trang: vẽ nhanh, xong ở ~0,56 giây (Effects.jsx chuyển trang lúc 0,64 giây) */
-.curtain.in .cv-mark path {
-  animation: draw 0.34s 0.1s var(--soft) both;
-}
-.curtain.in .cv-mark path + path {
-  animation-delay: 0.22s;
 }
 @keyframes draw {
   from {
@@ -1671,19 +1672,6 @@ a.ev-card:hover .go {
     scale: 1.2;
   }
 }
-/* chuyển trang: vòng đỏ lan ra từ chỗ bấm */
-.curtain.in .cv-front {
-  animation: grow 0.5s var(--soft) both;
-}
-@keyframes grow {
-  from {
-    clip-path: circle(0 at var(--cx, 50%) var(--cy, 50%));
-  }
-  to {
-    clip-path: circle(150vmax at var(--cx, 50%) var(--cy, 50%));
-  }
-}
-
 /* ---------- Tiết kiệm: tạm dừng khi khuất màn hình, chế độ nhẹ ---------- */
 .hero[data-off] .fl,
 .hero[data-off] .mq-track,

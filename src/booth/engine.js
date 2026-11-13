@@ -92,6 +92,8 @@ const mq = (q) =>
   typeof window !== "undefined" && window.matchMedia ? window.matchMedia(q) : null;
 const TOUCH = !!(mq("(pointer: coarse)") && mq("(pointer: coarse)").matches),
   LANDQ = mq("(orientation: landscape)");
+// Nhớ cấu hình mở được qua các lần mount Booth để tránh khởi động lại camera nhiều lần.
+const mobileCameraAttempts = new Map();
 
 /** Nhận diện thiết bị di động (điện thoại / máy tính bảng nhỏ) vs máy tính / laptop */
 export const isMobileDevice = () => {
@@ -118,7 +120,9 @@ export const isLandscape = () => {
     return window.screen.orientation.type.includes("landscape");
   }
   if (typeof window.screen?.orientation?.angle === "number") {
-    return Math.abs(window.screen.orientation.angle) === 90 || window.screen.orientation.angle === 270;
+    return (
+      Math.abs(window.screen.orientation.angle) === 90 || window.screen.orientation.angle === 270
+    );
   }
   if (typeof window.orientation !== "undefined") {
     return Math.abs(window.orientation) === 90 || window.orientation === 270;
@@ -205,7 +209,7 @@ export function createBoothEngine() {
     lastType: "image/jpeg",
     /* khổ khung: tỉ lệ + xoay ngang; camKey = kiểu luồng camera đang xin (đổi thì mở lại camera) */
     ratio: "9:16",
-    land: typeof window !== "undefined" ? (!isMobileDevice() || isLandscape()) : false,
+    land: typeof window !== "undefined" ? !isMobileDevice() || isLandscape() : false,
     camKey: "",
     lastW: 0,
     lastH: 0,
@@ -280,7 +284,7 @@ export function createBoothEngine() {
     recSec: 0,
     resKind: "photo",
     ratio: "9:16",
-    land: typeof window !== "undefined" ? (!isMobileDevice() || isLandscape()) : false,
+    land: typeof window !== "undefined" ? !isMobileDevice() || isLandscape() : false,
     vw: typeof window !== "undefined" && (!isMobileDevice() || isLandscape()) ? 1280 : 720,
     vh: typeof window !== "undefined" && (!isMobileDevice() || isLandscape()) ? 720 : 1280,
     facing: "user",
@@ -945,22 +949,35 @@ export function createBoothEngine() {
       return Math.abs(Math.max(q.width, q.height) / Math.min(q.width, q.height) - sensor) < 0.08;
     };
     S.camKey = key;
-    const tryOpen = (i) =>
-      md.getUserMedia({ video: tries[i], audio: false }).then(
+    const cameraProfile = JSON.stringify([key, S.facing, S.dev]);
+    const preferred = TOUCH ? (mobileCameraAttempts.get(cameraProfile) ?? 0) : 0;
+    const order = [preferred, ...tries.keys()].filter((index, i) => i === 0 || index !== preferred);
+    const tryOpen = (attempt) => {
+      const index = order[attempt];
+      const hasNext = attempt < order.length - 1;
+      return md.getUserMedia({ video: tries[index], audio: false }).then(
         (s) => {
-          if (i < tries.length - 1 && !fits(s)) {
+          if (my !== S.camSeq || !S.open) {
             s.getTracks().forEach((t) => t.stop());
-            return tryOpen(i + 1);
+            return;
           }
+          if (hasNext && index !== tries.length - 1 && !fits(s)) {
+            s.getTracks().forEach((t) => t.stop());
+            return tryOpen(attempt + 1);
+          }
+          if (TOUCH) mobileCameraAttempts.set(cameraProfile, index);
           return s;
         },
         (err) => {
-          if (i < tries.length - 1) return tryOpen(i + 1);
+          if (my !== S.camSeq || !S.open) return;
+          if (hasNext) return tryOpen(attempt + 1);
           throw err;
         },
       );
+    };
     tryOpen(0)
       .then((s) => {
+        if (!s) return;
         if (my !== S.camSeq || !S.open) {
           s.getTracks().forEach((t) => t.stop());
           return;
@@ -1177,7 +1194,11 @@ export function createBoothEngine() {
     if (typeof window !== "undefined") {
       window.addEventListener("resize", onTurnDebounced);
       window.addEventListener("orientationchange", onTurnDebounced);
-      if (window.screen && window.screen.orientation && window.screen.orientation.addEventListener) {
+      if (
+        window.screen &&
+        window.screen.orientation &&
+        window.screen.orientation.addEventListener
+      ) {
         window.screen.orientation.addEventListener("change", onTurnDebounced);
       }
     }
@@ -1334,7 +1355,11 @@ export function createBoothEngine() {
       if (typeof window !== "undefined") {
         window.removeEventListener("resize", onTurnDebounced);
         window.removeEventListener("orientationchange", onTurnDebounced);
-        if (window.screen && window.screen.orientation && window.screen.orientation.removeEventListener) {
+        if (
+          window.screen &&
+          window.screen.orientation &&
+          window.screen.orientation.removeEventListener
+        ) {
           window.screen.orientation.removeEventListener("change", onTurnDebounced);
         }
       }

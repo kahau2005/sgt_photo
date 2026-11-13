@@ -116,7 +116,12 @@ export default function CoverShow({ ev, admin, onAdd }) {
       : [
           ev.cover || ev.banner
             ? { id: "one", name: ev.name, src: ev.cover || ev.banner, r: ev.coverRatio }
-            : { id: "one", name: ev.name, src: g && (g.thumb || g.src), r: g && g.w && g.h ? g.w / g.h : null },
+            : {
+                id: "one",
+                name: ev.name,
+                src: g && (g.thumb || g.src),
+                r: g && g.w && g.h ? g.w / g.h : null,
+              },
         ]
   ).map((s) => (s.src && bad[s.src] ? { ...s, src: null } : s));
   const n = slides.length,

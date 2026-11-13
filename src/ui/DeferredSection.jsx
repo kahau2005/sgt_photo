@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 
-/** Giữ đích liên kết và chỗ trống; chỉ dựng nội dung khi sắp cuộn tới. */
+// Giữ đích liên kết và chỗ trống; chỉ dựng nội dung khi sắp cuộn tới.
 export default function DeferredSection({ id, className, label, force = false, children }) {
   const ref = useRef(null);
   const [ready, setReady] = useState(() => location.hash === `#${id}`);
@@ -10,14 +10,18 @@ export default function DeferredSection({ id, className, label, force = false, c
     };
     window.addEventListener("hashchange", onHash);
     if (!("IntersectionObserver" in window)) setReady(true);
-    const io = "IntersectionObserver" in window
-      ? new IntersectionObserver(([entry]) => {
-          if (entry.isIntersecting) {
-            setReady(true);
-            io.disconnect();
-          }
-        }, { rootMargin: "400px 0px" })
-      : null;
+    const io =
+      "IntersectionObserver" in window
+        ? new IntersectionObserver(
+            ([entry]) => {
+              if (entry.isIntersecting) {
+                setReady(true);
+                io.disconnect();
+              }
+            },
+            { rootMargin: "400px 0px" },
+          )
+        : null;
     if (ref.current) io?.observe(ref.current);
     return () => {
       io?.disconnect();
@@ -25,7 +29,11 @@ export default function DeferredSection({ id, className, label, force = false, c
     };
   }, [id]);
 
-  const placeholder = <div className="deferred-placeholder wrap" role="status">{label}</div>;
+  const placeholder = (
+    <div className="deferred-placeholder wrap" role="status">
+      {label}
+    </div>
+  );
   return (
     <section id={id} className={`deferred-section ${className}`} ref={ref} aria-label={label}>
       {ready || force ? (
@@ -33,12 +41,14 @@ export default function DeferredSection({ id, className, label, force = false, c
           {children}
           <AnchorReady id={id} />
         </Suspense>
-      ) : placeholder}
+      ) : (
+        placeholder
+      )}
     </section>
   );
 }
 
-/** Hash trực tiếp vẫn tới đúng mục sau khi chunk tải xong. */
+// Hash trực tiếp vẫn tới đúng mục sau khi chunk tải xong.
 function AnchorReady({ id }) {
   useEffect(() => {
     if (location.hash === `#${id}`)

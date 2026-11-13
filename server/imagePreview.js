@@ -8,22 +8,31 @@ export function createImagePreview({ sharp, cacheDir }) {
   let queue = Promise.resolve();
   return async (source, requestedWidth) => {
     if (!sharp || !source || source.type === "image/gif") return source;
-    const width = [160, 480, 800, 900].includes(Number(requestedWidth)) ? Number(requestedWidth) : 900;
+    const width = [160, 480, 800, 900].includes(Number(requestedWidth))
+      ? Number(requestedWidth)
+      : 900;
     const info = await stat(source.file);
     const key = createHash("sha256")
       .update(`${source.file}:${info.size}:${info.mtimeMs}:${width}:webp-v1`)
       .digest("hex");
     const file = join(cacheDir, `${key}.webp`);
     const result = { file, type: "image/webp" };
-    try { await access(file); return result; } catch { /* Chưa tạo bản cache. */ }
+    try {
+      await access(file);
+      return result;
+    } catch {
+      /* Chưa tạo bản cache. */
+    }
     if (inflight.has(key)) return inflight.get(key);
     const job = queue.then(async () => {
       await mkdir(cacheDir, { recursive: true });
       const tmp = `${file}.${randomUUID()}.tmp`;
       try {
-        await sharp(source.file).rotate()
+        await sharp(source.file)
+          .rotate()
           .resize({ width, withoutEnlargement: true })
-          .webp({ quality: 78, effort: 4 }).toFile(tmp);
+          .webp({ quality: 78, effort: 4 })
+          .toFile(tmp);
         await rename(tmp, file);
         return result;
       } finally {

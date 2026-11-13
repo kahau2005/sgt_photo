@@ -1,19 +1,18 @@
 /* Trang chủ: hero (khung ảnh chính 5 sự kiện gần nhất, nền chuyển động), bộ đếm ngược tới sự kiện sắp diễn ra,
    danh sách sự kiện tại SECC (tìm theo tên sự kiện hoặc tên nhân sự, lọc năm / sảnh), photo booth chụp ảnh với khung Saigon Trade.
    Khách chỉ xem; đăng nhập admin thì có thêm khu Quản trị (thêm sự kiện, tải ảnh). Dữ liệu: GET /api/su-kien, GET /api/cai-dat */
+import "../styles/homePerformance.css";
 import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { thumbnail } from "../lib/thumbnail.js";
 import { jget } from "../lib/api.js";
 import { useAuth } from "../lib/auth.js";
-import { liveEvent, nextEvent, timeText } from "../lib/countdown.js";
-import { fold, reduce, setParam } from "../lib/env.js";
+import { nextEvent, timeText } from "../lib/countdown.js";
+import { fold, reduce } from "../lib/env.js";
 import { dateRange, eventStatus, num } from "../lib/format.js";
 import { BRAND, VENUE } from "../config.js";
 import { Header, Footer } from "../ui/Chrome.jsx";
-import { Toast, useToast } from "../ui/Toast.jsx";
 import { CountUp, Rotator, Split, useCardTilt } from "../ui/fx.jsx";
 import { HeroBg, Marquee } from "../ui/Decor.jsx";
-import Effects, { markReady } from "../ui/Effects.jsx";
 import Icon from "../ui/Icon.jsx";
 import HeroStack from "./HeroStack.jsx";
 import Countdown from "./Countdown.jsx";
@@ -26,7 +25,6 @@ const PhotoSection = lazy(() => import("./PhotoSection.jsx"));
 const EventForm = lazy(() => import("../ui/EventForm.jsx"));
 const UploadForm = lazy(() => import("../ui/UploadForm.jsx"));
 const PhotoQuiz = lazy(() => import("../event/PhotoQuiz.jsx"));
-const Booth = lazy(() => import("../booth/Booth.jsx"));
 
 /* chữ xoay vòng trong tiêu đề hero */
 const ROT = ["hội chợ", "triển lãm", "hội nghị", "sự kiện"];
@@ -86,7 +84,13 @@ function EventCard({ e, match, i }) {
             {minis.length ? (
               <span className="ev-minis">
                 {minis.map((it) => (
-                  <img key={it.id} src={thumbnail(it.cover, 160)} alt="" loading="lazy" decoding="async" />
+                  <img
+                    key={it.id}
+                    src={thumbnail(it.cover, 160)}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                  />
                 ))}
               </span>
             ) : null}
@@ -140,12 +144,19 @@ function EventCard({ e, match, i }) {
   );
 }
 
-export default function HomePage() {
-  const [toast, say] = useToast();
+export default function HomePage({
+  events,
+  failed,
+  live,
+  load,
+  onReady,
+  openBooth,
+  say,
+  createReelPhoto,
+  onClearCreateReelPhoto,
+}) {
   const { admin } = useAuth();
   const [settings, setSettings] = useState(null);
-  const [events, setEvents] = useState(null);
-  const [failed, setFailed] = useState(false);
   const [q, setQ] = useState("");
   const [year, setYear] = useState("");
   const [hall, setHall] = useState("");
@@ -167,52 +178,19 @@ export default function HomePage() {
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
-  const [booth, setBooth] = useState({ open: false, mode: "camera", seq: 0, eventId: "" });
-  const [createReelPhoto, setCreateReelPhoto] = useState(null);
   const gridRef = useRef(null);
   useCardTilt(gridRef, ".ev-card");
-  const openBooth = useCallback(
-    (mode, eventId = "") =>
-      setBooth((b) => ({ open: true, mode, seq: b.seq + 1, eventId: eventId || b.eventId || "" })),
-    [],
-  );
-  const closeBooth = useCallback(() => setBooth((b) => (b.open ? { ...b, open: false } : b)), []);
-  /* đến từ nút chụp nổi ở trang khác (/?chup=1&su-kien=<slug>): mở máy ảnh ngay với đúng sự kiện */
-  useEffect(() => {
-    const sp = new URLSearchParams(location.search);
-    if (sp.get("chup") === "1") {
-      const evSlug = sp.get("su-kien") || "";
-      setParam("chup", null);
-      if (evSlug) setParam("su-kien", null);
-      openBooth("camera", evSlug);
-    }
-  }, [openBooth]);
 
-  const load = useCallback(
-    () =>
-      jget("/api/su-kien").then(
-        (r) => {
-          setEvents(r.events);
-          setFailed(false);
-        },
-        () => setFailed(true),
-      ),
-    [],
-  );
   useEffect(() => {
     load();
     jget("/api/cai-dat").then(setSettings, () => {});
   }, [load]);
-  /* dữ liệu đã có (hoặc lỗi) → màn đỏ chuyển trang mở ra */
   useEffect(() => {
-    if (events || failed) markReady();
-  }, [events, failed]);
+    if (events || failed) onReady();
+  }, [events, failed, onReady]);
 
   const list = events || [];
   const upcoming = events ? nextEvent(events) : null;
-  const live = events
-    ? liveEvent(events)
-    : null; /* buổi đang diễn ra hôm nay: tên in lên khung ảnh của photo booth */
   /* sự kiện mẫu cho 3 khung minh hoạ của photo booth: ưu tiên buổi đang diễn ra có ảnh, không có thì buổi mới nhất có ảnh tập thể / ảnh bìa */
   const sampleEvent = useMemo(
     () =>
@@ -312,7 +290,6 @@ export default function HomePage() {
 
   return (
     <>
-      <Effects />
       <Header
         say={say}
         nav={[
@@ -573,17 +550,24 @@ export default function HomePage() {
         </div>
       </section>
 
-      <DeferredSection id="reel" className="section reel-sec" label="Bảng tin Reel" force={!!createReelPhoto}>
+      <DeferredSection
+        id="reel"
+        className="section reel-sec"
+        label="Bảng tin Reel"
+        force={!!createReelPhoto}
+      >
         <ReelSection
           say={say}
           createReelPhoto={createReelPhoto}
-          onClearCreateReelPhoto={() => setCreateReelPhoto(null)}
+          onClearCreateReelPhoto={onClearCreateReelPhoto}
         />
       </DeferredSection>
 
       {events && stats.photos >= 4 ? (
         <DeferredSection id="minigame" className="section alt game-section" label="Minigame ảnh">
-          <div className="wrap"><PhotoQuiz events={list} /></div>
+          <div className="wrap">
+            <PhotoQuiz events={list} />
+          </div>
         </DeferredSection>
       ) : null}
 
@@ -685,27 +669,6 @@ export default function HomePage() {
       <Footer say={say} photos={list.map((e) => (e.group ? e.group.thumb : e.cover))} />
       <Viewfinder />
       <CameraFab onClick={() => openBooth("camera")} />
-      {booth.open ? (
-        <Suspense fallback={null}>
-          <Booth
-            open={booth.open}
-            mode={booth.mode}
-            seq={booth.seq}
-            title={live ? live.name : ""}
-            onClose={closeBooth}
-            say={say}
-            events={list}
-            live={live}
-            initialEventId={booth.eventId}
-            onShared={() => load()}
-            onPostReel={(photo) => {
-              closeBooth();
-              setCreateReelPhoto(photo);
-            }}
-          />
-        </Suspense>
-      ) : null}
-      <Toast st={toast} />
     </>
   );
 }

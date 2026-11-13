@@ -16,6 +16,18 @@ const CLD_TTL = 60 * 1000;
 const CLD_CHUNK = 20 * 1024 * 1024; // 20 MiB per chunk for large videos
 const IMG_MAX_BYTES = 8 * 1024 * 1024;
 
+/** Gom theo buổi một lần cho mỗi snapshot, giữ thứ tự Odoo trả về trong từng nhóm. */
+function groupByEvent(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    const id = row.event_id?.[0];
+    if (id == null) continue;
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push(row);
+  }
+  return groups;
+}
+
 /* loại ảnh → model + các trường được phép đọc qua /media/odoo (tương thích ngược bản ghi cũ) */
 export const KINDS = {
   event: {
@@ -37,8 +49,8 @@ const toFloat = (s) => {
 const vnTime = (s) =>
   s
     ? new Date(String(s).replace(" ", "T") + "Z").toLocaleString("sv-SE", {
-      timeZone: "Asia/Ho_Chi_Minh",
-    })
+        timeZone: "Asia/Ho_Chi_Minh",
+      })
     : "";
 const stamp = (s) =>
   String(s || "")
@@ -70,7 +82,7 @@ function extractWeek(name, slug, fallbackWeek) {
   return (w >= 1 && w <= 53 ? w : fallbackWeek) || null;
 }
 
-export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => { } }) {
+export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {} }) {
   mkdirSync(cacheDir, { recursive: true });
   let snap = null,
     snapAt = 0,
@@ -382,77 +394,86 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
     const ids = events.map((e) => e.id);
     const itemFields = hasCloudinaryFields
       ? [
-        "event_id",
-        "sequence",
-        "name",
-        "hall_ids",
-        "organizer",
-        "description",
-        "poster_url",
-        "poster_thumb_url",
-        "poster_width",
-        "poster_height",
-        "poster",
-        "write_date",
-      ]
+          "event_id",
+          "sequence",
+          "name",
+          "hall_ids",
+          "organizer",
+          "description",
+          "poster_url",
+          "poster_thumb_url",
+          "poster_width",
+          "poster_height",
+          "poster",
+          "write_date",
+        ]
       : [
-        "event_id",
-        "sequence",
-        "name",
-        "hall_ids",
-        "organizer",
-        "description",
-        "poster",
-        "write_date",
-      ];
+          "event_id",
+          "sequence",
+          "name",
+          "hall_ids",
+          "organizer",
+          "description",
+          "poster",
+          "write_date",
+        ];
     const mediaFields = hasCloudinaryFields
       ? [
-        "event_id",
-        "media_type",
-        "person",
-        "department",
-        "caption",
-        "taken_at",
-        "video_filename",
-        "video_file",
-        "uploaded_by",
-        "image",
-        "cloudinary_url",
-        "cloudinary_thumb_url",
-        "width",
-        "height",
-        "write_date",
-      ]
+          "event_id",
+          "media_type",
+          "person",
+          "department",
+          "caption",
+          "taken_at",
+          "video_filename",
+          "video_file",
+          "uploaded_by",
+          "image",
+          "cloudinary_url",
+          "cloudinary_thumb_url",
+          "width",
+          "height",
+          "write_date",
+        ]
       : [
-        "event_id",
-        "media_type",
-        "person",
-        "department",
-        "caption",
-        "taken_at",
-        "video_filename",
-        "video_file",
-        "uploaded_by",
-        "image",
-        "write_date",
-      ];
+          "event_id",
+          "media_type",
+          "person",
+          "department",
+          "caption",
+          "taken_at",
+          "video_filename",
+          "video_file",
+          "uploaded_by",
+          "image",
+          "write_date",
+        ];
 
     const [items, media] = ids.length
       ? await Promise.all([
-        odoo.call("sgt.album.event.item", "search_read", [[["event_id", "in", ids]]], {
-          fields: itemFields,
-          order: "sequence, id",
-          context: ctx,
-        }),
-        odoo.call("sgt.album.media", "search_read", [[["event_id", "in", ids]]], {
-          fields: mediaFields,
-          order: "taken_at desc, id desc",
-          context: ctx,
-        }),
-      ])
+          odoo.call("sgt.album.event.item", "search_read", [[["event_id", "in", ids]]], {
+            fields: itemFields,
+            order: "sequence, id",
+            context: ctx,
+          }),
+          odoo.call("sgt.album.media", "search_read", [[["event_id", "in", ids]]], {
+            fields: mediaFields,
+            order: "taken_at desc, id desc",
+            context: ctx,
+          }),
+        ])
       : [[], []];
     const hallName = new Map(halls.map((h) => [h.id, h.name]));
-    return { halls, hallName, events, items, media, at: Date.now() };
+    return {
+      halls,
+      hallName,
+      events,
+      items,
+      media,
+      itemsByEvent: groupByEvent(items),
+      mediaByEvent: groupByEvent(media),
+      at: Date.now(),
+    };
   }
 
   /** Ảnh nhanh hiện tại; fresh = bắt buộc làm mới (sau khi ghi) */
@@ -529,19 +550,19 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
       ? vidPlayUrl || `/media/odoo/video/${m.id}?v=${stamp(m.write_date)}`
       : rawCldUrl || imgUrl("media", m.id, "image", m.write_date);
     const thumb = vid
-      ? (rawCldUrl
+      ? rawCldUrl
         ? cldTransform(rawCldUrl, "so_0,c_limit,w_800,h_800,f_jpg,q_auto", "jpg")
-        : `/media/odoo/video/${m.id}/poster?v=${stamp(m.write_date)}`)
+        : `/media/odoo/video/${m.id}/poster?v=${stamp(m.write_date)}`
       : m.cloudinary_thumb_url ||
-      (rawCldUrl
-        ? cldTransform(rawCldUrl, "c_limit,w_800,h_800,f_auto,q_auto")
-        : imgUrl("media", m.id, "image_800", m.write_date));
-    const uploaderId = Array.isArray(m.uploaded_by)
-      ? m.uploaded_by[0]
-      : m.uploaded_by || null;
+        (rawCldUrl
+          ? cldTransform(rawCldUrl, "c_limit,w_800,h_800,f_auto,q_auto")
+          : imgUrl("media", m.id, "image_800", m.write_date));
+    const uploaderId = Array.isArray(m.uploaded_by) ? m.uploaded_by[0] : m.uploaded_by || null;
     const uploaderName = Array.isArray(m.uploaded_by)
       ? m.uploaded_by[1]
-      : (typeof m.uploaded_by === "string" ? m.uploaded_by : "");
+      : typeof m.uploaded_by === "string"
+        ? m.uploaded_by
+        : "";
     return {
       id: String(m.id),
       type: vid ? "video" : "photo",
@@ -559,8 +580,8 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
   }
 
   function eventOut(s, e) {
-    const its = s.items.filter((it) => it.event_id[0] === e.id).map((it) => itemOut(s, it));
-    const ph = s.media.filter((m) => m.event_id[0] === e.id);
+    const its = (s.itemsByEvent.get(e.id) || []).map((it) => itemOut(s, it));
+    const ph = s.mediaByEvent.get(e.id) || [];
     const names = [
       ...new Set(
         ph.map((m) => m.person || (m.uploaded_by ? m.uploaded_by[1] : "")).filter(Boolean),
@@ -583,16 +604,16 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
           : null;
     const group = hasGroup
       ? {
-        src: e.group_photo_url || imgUrl("event", e.id, "group_photo", e.write_date),
-        thumb:
-          e.group_photo_thumb_url ||
-          (e.group_photo_url
-            ? cldTransform(e.group_photo_url, "c_limit,w_900,h_900,f_auto,q_auto")
-            : imgUrl("event", e.id, "group_photo_900", e.write_date)),
-        w: gDim ? gDim[0] : null,
-        h: gDim ? gDim[1] : null,
-        created: vnTime(e.write_date),
-      }
+          src: e.group_photo_url || imgUrl("event", e.id, "group_photo", e.write_date),
+          thumb:
+            e.group_photo_thumb_url ||
+            (e.group_photo_url
+              ? cldTransform(e.group_photo_url, "c_limit,w_900,h_900,f_auto,q_auto")
+              : imgUrl("event", e.id, "group_photo_900", e.write_date)),
+          w: gDim ? gDim[0] : null,
+          h: gDim ? gDim[1] : null,
+          created: vnTime(e.write_date),
+        }
       : null;
 
     const first = its.find((it) => it.cover);
@@ -614,9 +635,9 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
       e.cover_url || (e.cover_image ? imgUrl("event", e.id, "cover_image", e.write_date) : null);
     const lastPicThumb = lastPic
       ? lastPic.cloudinary_thumb_url ||
-      (lastPic.cloudinary_url
-        ? cldTransform(lastPic.cloudinary_url, "c_limit,w_800,h_800,f_auto,q_auto")
-        : imgUrl("media", lastPic.id, "image_800", lastPic.write_date))
+        (lastPic.cloudinary_url
+          ? cldTransform(lastPic.cloudinary_url, "c_limit,w_800,h_800,f_auto,q_auto")
+          : imgUrl("media", lastPic.id, "image_800", lastPic.write_date))
       : null;
 
     return {
@@ -1320,7 +1341,7 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
       let cfg = {};
       try {
         cfg = JSON.parse(it.description || "{}");
-      } catch (e) { }
+      } catch (e) {}
       const rawTitle = String(it.name || cfg.caption || "Bài viết Reel").trim();
       return {
         ...cfg,
@@ -1335,13 +1356,13 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
           cfg.photos ||
           (it.poster_url
             ? [
-              {
-                id: "p_" + it.id,
-                src: it.poster_url,
-                thumb: it.poster_thumb_url || it.poster_url,
-                type: "photo",
-              },
-            ]
+                {
+                  id: "p_" + it.id,
+                  src: it.poster_url,
+                  thumb: it.poster_thumb_url || it.poster_url,
+                  type: "photo",
+                },
+              ]
             : []),
         likes: Array.isArray(cfg.likes) ? cfg.likes : [],
         comments: Array.isArray(cfg.comments) ? cfg.comments : [],
@@ -1396,7 +1417,12 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
     const existingItems = await odoo.call(
       "sgt.album.event.item",
       "search_read",
-      [[["event_id", "=", storeId], ["organizer", "=", code]]],
+      [
+        [
+          ["event_id", "=", storeId],
+          ["organizer", "=", code],
+        ],
+      ],
       { fields: ["id"], limit: 1, context: { active_test: false } },
     );
 
@@ -1434,7 +1460,12 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
     const existing = await odoo.call(
       "sgt.album.event.item",
       "search_read",
-      [[["event_id", "=", storeId], ["organizer", "=", cleanCode]]],
+      [
+        [
+          ["event_id", "=", storeId],
+          ["organizer", "=", cleanCode],
+        ],
+      ],
       { fields: ["id"], context: { active_test: false } },
     );
     if (existing.length) {
