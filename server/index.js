@@ -121,7 +121,7 @@ function setSidCookie(req, res, token, maxAge) {
   res.setHeader(
     "Set-Cookie",
     `${SID}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}` +
-    (secureReq(req) ? "; Secure" : ""),
+      (secureReq(req) ? "; Secure" : ""),
   );
 }
 /** Người dùng của phiên (cookie st_sid) hoặc null; phiên hết hạn thì xoá */
@@ -154,12 +154,12 @@ const needAdmin = (req, res, next) =>
   isAdmin(req)
     ? next()
     : fail(
-      res,
-      req.user ? 403 : 401,
-      req.user
-        ? "Tài khoản của bạn không có quyền Quản trị album (nhóm SGT Album Web › Administrator trong Odoo)."
-        : "Bạn cần đăng nhập bằng tài khoản Odoo.",
-    );
+        res,
+        req.user ? 403 : 401,
+        req.user
+          ? "Tài khoản của bạn không có quyền Quản trị album (nhóm SGT Album Web › Administrator trong Odoo)."
+          : "Bạn cần đăng nhập bằng tài khoản Odoo.",
+      );
 const needUser = (req, res, next) =>
   req.user && fromPage(req)
     ? next()
@@ -341,9 +341,7 @@ app.get(
       const o = album.eventOut(s, x);
       return { id: o.id, name: o.name, start: o.start, hall: o.hall };
     };
-    const photos = s.media
-      .filter((m) => m.event_id[0] === e.id)
-      .map(album.photoOut); /* mới nhất trước (taken_at giảm dần) */
+    const photos = (s.mediaByEvent.get(e.id) || []).map(album.photoOut);
     res.json({
       event: album.eventOut(s, e),
       photos,
@@ -529,13 +527,10 @@ app.delete(
       s = await album.get();
     const media = s.media.find((m) => m.id === id);
     if (!media) return fail(res, 404, "Không tìm thấy ảnh này.");
-    const uploaderId = Array.isArray(media.uploaded_by)
-      ? media.uploaded_by[0]
-      : media.uploaded_by;
+    const uploaderId = Array.isArray(media.uploaded_by) ? media.uploaded_by[0] : media.uploaded_by;
     const isOwner =
       (uploaderId && uploaderId === req.user.uid) ||
-      (media.person &&
-        media.person.trim().toLowerCase() === req.user.name.trim().toLowerCase());
+      (media.person && media.person.trim().toLowerCase() === req.user.name.trim().toLowerCase());
     const isAdmin = !!req.user.admin;
     if (!isOwner && !isAdmin) {
       return fail(
@@ -599,7 +594,7 @@ app.post(
       const saved = await album.saveFilter(raw, req.user);
       console.log(
         `[filter] Đã lưu AR Filter "${saved.name}" (${saved.id}) vào Odoo` +
-        (req.user ? " bởi " + req.user.login : ""),
+          (req.user ? " bởi " + req.user.login : ""),
       );
       res.json({ ok: true, filter: saved });
     } catch (e) {
@@ -746,7 +741,7 @@ app.post(
     let list = [];
     try {
       list = await album.getReels();
-    } catch (e) { }
+    } catch (e) {}
     let reel = list.find((r) => r.id === id);
     if (!reel) {
       db.reels ||= [];
@@ -789,7 +784,7 @@ app.post(
     let list = [];
     try {
       list = await album.getReels();
-    } catch (e) { }
+    } catch (e) {}
     let reel = list.find((r) => r.id === id);
     if (!reel) {
       db.reels ||= [];
@@ -831,7 +826,7 @@ app.delete(
     let list = [];
     try {
       list = await album.getReels();
-    } catch (e) { }
+    } catch (e) {}
     let reel = list.find((r) => r.id === id);
     if (!reel) {
       db.reels ||= [];
@@ -888,9 +883,9 @@ app.get(
     const extras = who
       ? []
       : [
-        ["anh-chinh", "group_photo", e.group_photo_url, e.group_photo],
-        ["anh-bia", "cover_image", e.cover_url, e.cover_image],
-      ].filter((x) => x[2] || x[3]);
+          ["anh-chinh", "group_photo", e.group_photo_url, e.group_photo],
+          ["anh-bia", "cover_image", e.cover_url, e.cover_image],
+        ].filter((x) => x[2] || x[3]);
     const posters = who
       ? []
       : s.items.filter((it) => it.event_id[0] === e.id && (it.poster_url || it.poster));
@@ -938,15 +933,15 @@ app.get(
       entries.push(
         p.type === "video"
           ? {
-            name: base + "." + ((m.video_filename || "").split(".").pop().toLowerCase() || "mp4"),
-            data: () => album.videoData(m.id),
-            created: p.created,
-          }
+              name: base + "." + ((m.video_filename || "").split(".").pop().toLowerCase() || "mp4"),
+              data: () => album.videoData(m.id),
+              created: p.created,
+            }
           : {
-            name: base + ".jpg",
-            data: () => img("media", m.id, "image", m.write_date, m.cloudinary_url),
-            created: p.created,
-          },
+              name: base + ".jpg",
+              data: () => img("media", m.id, "image", m.write_date, m.cloudinary_url),
+              created: p.created,
+            },
       );
     }
     /* định dạng zip thường chỉ chứa được < 4 GB: báo trước thay vì gửi file hỏng */
@@ -962,16 +957,19 @@ app.get(
 );
 
 /* ---------- Ảnh / video từ Odoo ---------- */
-app.get("/media/odoo/video/:id(\\d+)/poster", route(async (req, res) => {
-  try {
-    const file = await album.videoPoster(Number(req.params.id));
-    if (!file) return fail(res, 404, "Không tìm thấy thumbnail video.");
-    res.setHeader("Cache-Control", "private, max-age=3600");
-    res.type("image/jpeg").sendFile(file);
-  } catch {
-    fail(res, 503, "Chưa tạo được thumbnail video. Kiểm tra FFmpeg trên máy chủ.");
-  }
-}));
+app.get(
+  "/media/odoo/video/:id(\\d+)/poster",
+  route(async (req, res) => {
+    try {
+      const file = await album.videoPoster(Number(req.params.id));
+      if (!file) return fail(res, 404, "Không tìm thấy thumbnail video.");
+      res.setHeader("Cache-Control", "private, max-age=3600");
+      res.type("image/jpeg").sendFile(file);
+    } catch {
+      fail(res, 503, "Chưa tạo được thumbnail video. Kiểm tra FFmpeg trên máy chủ.");
+    }
+  }),
+);
 app.get(
   "/media/odoo/video/:id(\\d+)",
   route(async (req, res) => {
@@ -1012,7 +1010,6 @@ app.use("/media", (req, res) => fail(res, 404, "Not Found"));
 if (existsSync(DIST)) {
   app.use(express.static(DIST, { index: false }));
   app.get(/^\/filter\/?$/, (req, res) => res.sendFile(join(DIST, "filter.html")));
-  app.get(/^\/su-kien\/[a-z0-9-]+\/?$/, (req, res) => res.sendFile(join(DIST, "su-kien.html")));
   app.get("*", (req, res) => res.sendFile(join(DIST, "index.html")));
 }
 
@@ -1032,7 +1029,7 @@ app
   .listen(PORT, () => {
     console.log(
       `[api] http://localhost:${PORT}` +
-      (existsSync(DIST) ? "  (phục vụ kèm bản build dist/)" : ""),
+        (existsSync(DIST) ? "  (phục vụ kèm bản build dist/)" : ""),
     );
     if (!odoo.canPush)
       console.warn(

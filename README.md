@@ -135,4 +135,5 @@ có thể xoá khi không cần nữa.
 - Mobile dùng 3 thẻ Reel, kéo thẻ bằng Pointer Events + `requestAnimationFrame`, nhường cuộn dọc và hủy gesture khi trình duyệt phát `pointercancel`.
 - Mobile bỏ intro/chờ chuyển trang, dùng nền hero tĩnh, giảm blur; animation trang trí tạm dừng khi section khuất hoặc tab ẩn.
 - Thumbnail Odoo trên homepage dùng `preview=webp&w=900` (ảnh nhỏ: `w=160`). API tạo WebP bằng `sharp`, giữ ảnh gốc, cache ở `server/media/odoo/previews/`, gộp request trùng và encode tuần tự. Thiếu `sharp` hoặc encode lỗi sẽ trả thumbnail cũ. Cần restart API sau khi cập nhật server nếu không chạy watch.
-- Kiểm tra: `node --test tests/imagePreview.test.js`, `npm run build`. Kiểm tra trình duyệt thêm các link `/#reel`, `/#minigame`, `/#chup-anh`, vuốt ngang Reel, cuộn dọc và mở Photo Booth từ nút nổi.
+- API gom item và media theo sự kiện khi làm mới snapshot Odoo. Danh sách và chi tiết sự kiện lấy nhóm tương ứng mà không quét lại toàn bộ kho media.
+- Kiểm tra: `node --test tests/albumSnapshot.test.js tests/imagePreview.test.js`, `npm run build`. Kiểm tra trình duyệt thêm các link `/#reel`, `/#minigame`, `/#chup-anh`, vuốt ngang Reel, cuộn dọc và mở Photo Booth từ nút nổi.

@@ -290,7 +290,12 @@ export default function Countdown({ events, admin, onAdd }) {
                       onClick={() => choose(i)}
                     >
                       {it.cover ? (
-                        <img src={thumbnail(it.cover, 160)} alt="" loading="lazy" decoding="async" />
+                        <img
+                          src={thumbnail(it.cover, 160)}
+                          alt=""
+                          loading="lazy"
+                          decoding="async"
+                        />
                       ) : (
                         <span className="tk-it-n">{i + 1}</span>
                       )}

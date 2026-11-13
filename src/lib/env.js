@@ -45,7 +45,7 @@ export function setParam(k, v) {
     const u = new URL(location.href);
     if (v == null || v === "") u.searchParams.delete(k);
     else u.searchParams.set(k, v);
-    history.replaceState(null, "", u.pathname + u.search + u.hash);
+    history.replaceState(history.state, "", u.pathname + u.search + u.hash);
   } catch (e) {
     /* bỏ qua */
   }

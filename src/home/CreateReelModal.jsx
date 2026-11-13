@@ -1,3 +1,4 @@
+import "../styles/reels.css";
 import { useState, useEffect, useMemo } from "react";
 import Modal from "../ui/Modal.jsx";
 import Icon from "../ui/Icon.jsx";
@@ -5,13 +6,7 @@ import { jget, jpost } from "../lib/api.js";
 
 const POPULAR_TAGS = ["#SaigonTrade", "#SECC", "#TeamWork", "#HộiChợ", "#TriểnLãm"];
 
-export default function CreateReelModal({
-  open,
-  onClose,
-  onCreated,
-  initialPhoto,
-  say,
-}) {
+export default function CreateReelModal({ open, onClose, onCreated, initialPhoto, say }) {
   const [albumPhotos, setAlbumPhotos] = useState([]);
   const [loadingPhotos, setLoadingPhotos] = useState(false);
   const [selectedPhotos, setSelectedPhotos] = useState([]);
@@ -170,17 +165,31 @@ export default function CreateReelModal({
           {/* Lưới chọn ảnh */}
           <div className="create-reel-grid" role="region" aria-label="Danh sách ảnh album">
             {loadingPhotos ? (
-              <div style={{ gridColumn: "1 / -1", textAlign: "center", padding: "30px", color: "var(--ink-3)" }}>
+              <div
+                style={{
+                  gridColumn: "1 / -1",
+                  textAlign: "center",
+                  padding: "30px",
+                  color: "var(--ink-3)",
+                }}
+              >
                 Đang tải thư viện ảnh...
               </div>
             ) : filteredPhotos.length === 0 ? (
-              <div style={{ gridColumn: "1 / -1", textAlign: "center", padding: "30px", color: "var(--ink-3)" }}>
+              <div
+                style={{
+                  gridColumn: "1 / -1",
+                  textAlign: "center",
+                  padding: "30px",
+                  color: "var(--ink-3)",
+                }}
+              >
                 Chưa có ảnh nào trong album. Hãy chụp ảnh từ Photo Booth trước nhé!
               </div>
             ) : (
               filteredPhotos.map((photo) => {
                 const selIdx = selectedPhotos.findIndex(
-                  (p) => p.id === photo.id || (p.src && p.src === photo.src)
+                  (p) => p.id === photo.id || (p.src && p.src === photo.src),
                 );
                 const isSelected = selIdx >= 0;
                 return (
@@ -237,12 +246,7 @@ export default function CreateReelModal({
 
         {/* Nút Đăng bài */}
         <div className="create-reel-actions">
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={onClose}
-            disabled={submitting}
-          >
+          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={submitting}>
             Huỷ
           </button>
           <button
@@ -263,4 +267,3 @@ export default function CreateReelModal({
     </Modal>
   );
 }
-

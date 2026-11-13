@@ -91,12 +91,8 @@ function upload(url, form, onPct) {
 }
 
 /** Bảng "Chia sẻ vào album": chưa đăng nhập → form đăng nhập Odoo; đã đăng nhập → chọn buổi, gửi (có tiến độ) */
-function AlbumShare({ getResult, kind, events, live, defaultEvId, onClose, onDone, say }) {
+function AlbumShare({ getResult, kind, events: list, live, defaultEvId, onClose, onDone, say }) {
   const { user } = useAuth();
-  const list = useMemo(
-    () => [...events].sort((a, b) => (b.start || "").localeCompare(a.start || "")).slice(0, 40),
-    [events],
-  );
   const [ev, setEv] = useState(() => {
     if (defaultEvId && list.some((e) => e.id === defaultEvId)) return defaultEvId;
     if (live) return live.id;
@@ -239,7 +235,8 @@ export default function Booth({
   const [sheet, setSheet] = useState(false);
   /* bảng công cụ đang mở: 'frame' | 'beauty' | 'zoom' | 'filter' | '' (mặc định đóng hết cho khung ngắm sạch như app camera); more = mở rộng cột nút bên phải */
   const [panel, setPanel] = useState("");
-  const [filterTab, setFilterTab] = useState("all"); /* danh mục filter kiểu TikTok: 'all' | 'ar' | 'color' */
+  const [filterTab, setFilterTab] =
+    useState("all"); /* danh mục filter kiểu TikTok: 'all' | 'ar' | 'color' */
   const [more, setMore] = useState(false);
   const [bgroup, setBgroup] = useState("skin"); /* nhóm làm đẹp đang xem */
   const [eyeKey, setEyeKey] =
@@ -250,10 +247,13 @@ export default function Booth({
   const [dlProgress, setDlProgress] = useState(
     {},
   ); /* { [filterId]: pct (0..100) } khi đang tải filter kiểu TikTok */
-  const sortedEvents = useMemo(
-    () => [...events].sort((a, b) => (b.start || "").localeCompare(a.start || "")).slice(0, 40),
-    [events],
-  );
+  const sortedEvents = useMemo(() => {
+    const sorted = [...events].sort((a, b) => (b.start || "").localeCompare(a.start || ""));
+    const recent = sorted.slice(0, 40);
+    // Album đang mở vẫn phải chọn được khi nằm ngoài danh sách gần đây.
+    const selected = sorted.find((event) => event.id === initialEventId);
+    return selected && !recent.includes(selected) ? [selected, ...recent] : recent;
+  }, [events, initialEventId]);
   const [frameEvId, setFrameEvId] = useState("");
   /* góc xoay icon theo hướng cầm máy (0, 90, -90, 180 độ) */
   const [iconRot, setIconRot] = useState(0);
@@ -825,7 +825,8 @@ export default function Booth({
                 <div className="bx-flt-slider-wrap">
                   <div className="bx-flt-slider-head">
                     <span>
-                      Độ mạnh màu <b>{FILTERS.find((f) => f[0] === u.flt)?.[1] || ""}</b>: <b>{u.fltA}%</b>
+                      Độ mạnh màu <b>{FILTERS.find((f) => f[0] === u.flt)?.[1] || ""}</b>:{" "}
+                      <b>{u.fltA}%</b>
                     </span>
                     <button
                       type="button"
@@ -853,11 +854,7 @@ export default function Booth({
               ) : null}
 
               {/* Lưới dọc Vertical Grid cuộn mượt chuẩn TikTok */}
-              <div
-                className="bx-fx-grid"
-                role="listbox"
-                aria-label="Chọn hiệu ứng AR & Bộ lọc màu"
-              >
+              <div className="bx-fx-grid" role="listbox" aria-label="Chọn hiệu ứng AR & Bộ lọc màu">
                 {/* Nút Tạo Filter Mới luôn ở đầu khi ở tab AR hoặc Tất cả */}
                 {filterTab === "all" || filterTab === "ar" ? (
                   <a
@@ -1257,15 +1254,10 @@ export default function Booth({
                 type="button"
                 style={{ background: "linear-gradient(135deg, #b81e20, #e0245e)" }}
                 onClick={() => {
-                  if (onPostReel) {
-                    onPostReel(
-                      shared.photo || {
-                        src: u.resUrl,
-                        thumb: u.resUrl,
-                        type: resVideo ? "video" : "photo",
-                        eventId: shared.event,
-                      },
-                    );
+                  if (shared.photo?.src) {
+                    onPostReel?.({ ...shared.photo, eventId: shared.event });
+                  } else {
+                    say("Chưa có link ảnh đã lưu để đăng Reel.");
                   }
                 }}
               >
@@ -1306,7 +1298,7 @@ export default function Booth({
           <AlbumShare
             getResult={eng.result}
             kind={u.resKind}
-            events={events}
+            events={sortedEvents}
             live={live}
             defaultEvId={activeFrameEvent ? activeFrameEvent.id : ""}
             say={say}

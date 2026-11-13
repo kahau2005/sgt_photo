@@ -14,10 +14,6 @@
       "destination": "/filter.html"
     },
     {
-      "source": "/su-kien/:match*",
-      "destination": "/su-kien.html"
-    },
-    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

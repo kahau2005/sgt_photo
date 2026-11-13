@@ -13,12 +13,11 @@ const PHOTO_DIR = here("./photo").replace(
 
 /* Rewrite URL cho SPA routes:
    - /filter → filter.html
-   - /su-kien/<id> → su-kien.html */
+   - /su-kien/<id> → index.html */
 function routeRewrite() {
   const rw = (req, _res, next) => {
     if (req.url && /^\/filter\/?(\?.*)?$/.test(req.url)) req.url = "/filter.html";
-    else if (req.url && /^\/su-kien\/[a-z0-9-]+\/?(\?.*)?$/.test(req.url))
-      req.url = "/su-kien.html";
+    else if (req.url && /^\/su-kien\/[a-z0-9-]+\/?(\?.*)?$/.test(req.url)) req.url = "/index.html";
     next();
   };
   return {
@@ -69,13 +68,12 @@ export default defineConfig({
   },
   preview: { proxy: { "/api": API, "/media": API } },
   optimizeDeps: {
-    entries: ["index.html", "su-kien.html", "filter.html"],
+    entries: ["index.html", "filter.html"],
   } /* không quét các trang cũ trong _legacy/ */,
   build: {
     rollupOptions: {
       input: {
         main: here("./index.html"),
-        album: here("./su-kien.html"),
         filter: here("./filter.html"),
       },
     },

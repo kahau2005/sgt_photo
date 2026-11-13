@@ -1,40 +1,19 @@
-/* Hiệu ứng toàn trang, đặt một lần ở mỗi trang:
+/* Hiệu ứng toàn trang:
    - Màn đỏ: intro lần đầu mỗi phiên (logo nảy + lấp lánh, chữ nhảy từng ký tự; ~1,7 giây, chạm / Esc để bỏ qua),
-     mở ra kiểu ống kính (vòng tròn rộng dần từ giữa). Bấm liên kết sang trang khác: vòng đỏ lan ra từ chỗ bấm → trang mới mở ra
+     mở ra kiểu ống kính (vòng tròn rộng dần từ giữa).
    - Con trỏ chấm mềm (chỉ máy có chuột), gợn tròn khi bấm, nút từ tính, hiện dần khi cuộn, thanh tiến độ cuộn */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { fine, lite, mobile, reduce, readStore, writeStore } from "../lib/env.js";
 import { BRAND, VENUE } from "../config.js";
 import { INTRO_DONE, ripple, useMagnetic, useReveal } from "./fx.jsx";
 
-const SEEN = "st_intro",
-  NAV = "st_nav",
-  READY = "st:page-ready";
-/* thời gian (ms): logo vẽ xong lúc ~560 ở trạng thái 'in' (motion.css) → chuyển trang ngay sau đó;
-   trang mới giữ màn đỏ tối thiểu ENTER_MIN, chờ dữ liệu tối đa ENTER_MAX rồi mới mở ra */
-const LEAVE_AT = 640,
-  ENTER_MIN = 160,
-  ENTER_MAX = 1200;
-
-/** Trang gọi khi dữ liệu chính đã tải xong (hoặc lỗi) → màn đỏ của lần chuyển trang mở ra, không lộ trang trống */
-export function markReady() {
-  if (window.__stReady) return;
-  window.__stReady = true;
-  window.dispatchEvent(new Event(READY));
-}
+const SEEN = "st_intro";
 const html = document.documentElement;
 const TAP = "a[href],button,[role=button],input,select,textarea,label,summary,.tile,.ev-card";
 
-/* trạng thái ban đầu tính một lần khi nạp trang, gắn ngay html.intro-on để các hiệu ứng khác chờ */
 const skipCurtain = reduce || lite || mobile;
-const START = skipCurtain
-  ? "gone"
-  : readStore("sessionStorage", NAV, false)
-    ? "enter"
-    : readStore("sessionStorage", SEEN, false)
-      ? "gone"
-      : "intro";
-if (START !== "gone") html.classList.add("intro-on");
+const showIntro = !skipCurtain && !readStore("sessionStorage", SEEN, false);
+if (showIntro) html.classList.add("intro-on");
 
 /* khung nhìn cắt sát nét logo (nét trải từ 20 đến 80) để logo lấp gần kín ô .cv-logo */
 const MARK = (
@@ -45,20 +24,11 @@ const MARK = (
 );
 
 function Curtain() {
-  const [st, setSt] = useState(START); /* intro | enter | out | in | gone */
-  const [at, setAt] = useState({ x: "50%", y: "50%" }); /* tâm vòng tròn khi chuyển trang */
-  const wasIntro = useRef(START === "intro");
-  const target = useRef("");
+  const [st, setSt] = useState(showIntro ? "intro" : "gone");
   const finish = () => {
     writeStore("sessionStorage", SEEN, true);
     setSt("out");
   };
-
-  /* màn che React đã vẽ (cùng khung hình) → gỡ lớp phủ tạm trong HTML (html.cv-pre, xem index.html) */
-  useLayoutEffect(() => {
-    html.classList.remove("cv-pre");
-    if (skipCurtain) writeStore("sessionStorage", NAV, null);
-  }, []);
 
   useEffect(() => {
     if (st === "intro") {
@@ -74,85 +44,21 @@ function Curtain() {
         html.style.overflow = "";
       };
     }
-    if (st === "enter") {
-      /* giữ màn đỏ tới khi trang báo dữ liệu đã sẵn sàng (markReady), ít nhất ENTER_MIN, nhiều nhất ENTER_MAX */
-      writeStore("sessionStorage", NAV, null);
-      const t0 = performance.now();
-      let tMin = 0;
-      const open = () => {
-        clearTimeout(tMin);
-        tMin = setTimeout(() => setSt("out"), Math.max(0, ENTER_MIN - (performance.now() - t0)));
-      };
-      if (window.__stReady) open();
-      else window.addEventListener(READY, open, { once: true });
-      const tMax = setTimeout(() => setSt("out"), ENTER_MAX);
-      return () => {
-        clearTimeout(tMin);
-        clearTimeout(tMax);
-        window.removeEventListener(READY, open);
-      };
-    }
     if (st === "out") {
       html.classList.remove("intro-on");
       window.dispatchEvent(new Event(INTRO_DONE));
       const t = setTimeout(() => setSt("gone"), 900);
       return () => clearTimeout(t);
     }
-    if (st === "in") {
-      const t = setTimeout(() => {
-        location.href = target.current;
-      }, LEAVE_AT); /* đợi vòng đỏ phủ kín + logo vẽ xong */
-      return () => clearTimeout(t);
-    }
     return undefined;
-  }, [st]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  /* bấm liên kết sang trang khác của site → vòng đỏ lan ra từ chỗ bấm rồi mới chuyển */
-  useEffect(() => {
-    if (skipCurtain) return undefined;
-    const onClick = (e) => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
-        return;
-      const a = e.target.closest && e.target.closest("a[href]");
-      if (!a || a.target || a.hasAttribute("download")) return;
-      const u = new URL(a.href, location.href);
-      if (
-        u.origin !== location.origin ||
-        u.pathname === location.pathname ||
-        /^\/(api|media)\//.test(u.pathname)
-      )
-        return;
-      e.preventDefault();
-      writeStore("sessionStorage", NAV, true);
-      target.current = u.href;
-      wasIntro.current = false;
-      setAt({ x: (e.clientX || innerWidth / 2) + "px", y: (e.clientY || innerHeight / 2) + "px" });
-      setSt("in");
-    };
-    /* quay lại bằng nút Back (trang lấy từ bộ nhớ đệm) → bỏ màn che */
-    const onShow = (e) => {
-      if (e.persisted) {
-        html.classList.remove("intro-on", "cv-pre");
-        writeStore("sessionStorage", NAV, null);
-        setSt("gone");
-      }
-    };
-    document.addEventListener("click", onClick);
-    window.addEventListener("pageshow", onShow);
-    return () => {
-      document.removeEventListener("click", onClick);
-      window.removeEventListener("pageshow", onShow);
-    };
-  }, []);
+  }, [st]);
 
   if (st === "gone") return null;
-  const full = wasIntro.current;
   const word = BRAND.name.toUpperCase();
   return (
     <div
-      className={"curtain " + st + (full ? " full" : "")}
+      className={"curtain full " + st}
       role="presentation"
-      style={{ "--cx": at.x, "--cy": at.y }}
       onClick={st === "intro" ? finish : undefined}
     >
       <div className="cv-front">
@@ -164,26 +70,22 @@ function Curtain() {
             <i className="sp s3" />
             <i className="sp s4" />
           </div>
-          {full ? (
-            <>
-              <div className="cv-word">
-                {[...word].map((ch, i) => (
-                  <span key={i} style={{ "--i": i }}>
-                    {ch === " " ? " " : ch}
-                  </span>
-                ))}
-              </div>
-              <div className="cv-sub">
-                {BRAND.tagline} · {VENUE.short}
-              </div>
-              <div className="cv-dots">
-                <i />
-                <i />
-                <i />
-              </div>
-              <div className="cv-skip">Chạm để bỏ qua</div>
-            </>
-          ) : null}
+          <div className="cv-word">
+            {[...word].map((ch, i) => (
+              <span key={i} style={{ "--i": i }}>
+                {ch === " " ? " " : ch}
+              </span>
+            ))}
+          </div>
+          <div className="cv-sub">
+            {BRAND.tagline} · {VENUE.short}
+          </div>
+          <div className="cv-dots">
+            <i />
+            <i />
+            <i />
+          </div>
+          <div className="cv-skip">Chạm để bỏ qua</div>
         </div>
       </div>
     </div>
@@ -206,7 +108,7 @@ function useTapRipple() {
    Không đặt biến CSS lên <html>: đổi biến ở gốc bắt trình duyệt tính lại style cả trang mỗi lần cuộn */
 function useScrollState() {
   useEffect(() => {
-    const bar = document.querySelector(".sp-bar");
+    let bar = null;
     let q = 0,
       scrolled = null,
       max = 0;
@@ -215,6 +117,7 @@ function useScrollState() {
     };
     const upd = () => {
       q = 0;
+      if (!bar?.isConnected) bar = document.querySelector(".sp-bar");
       if (bar)
         bar.style.transform =
           "scaleX(" + (max > 0 ? Math.min(1, scrollY / max).toFixed(4) : 0) + ")";

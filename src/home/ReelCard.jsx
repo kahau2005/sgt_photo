@@ -108,7 +108,10 @@ export default function ReelCard({
       videoRef.current.muted = next;
       setIsMuted(next);
       if (videoRef.current.paused) {
-        videoRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
+        videoRef.current
+          .play()
+          .then(() => setIsPlaying(true))
+          .catch(() => {});
       }
     }
   };
@@ -129,10 +132,12 @@ export default function ReelCard({
           // Nếu bị chặn tiếng, bật phát muted
           v.muted = true;
           setIsMuted(true);
-          v.play().then(() => {
-            setIsPlaying(true);
-            setIsVideoLoading(false);
-          }).catch(() => {});
+          v.play()
+            .then(() => {
+              setIsPlaying(true);
+              setIsVideoLoading(false);
+            })
+            .catch(() => {});
         });
     } else {
       v.pause();
@@ -215,8 +220,7 @@ export default function ReelCard({
   });
 
   const authorName = reel.author?.name || "Thành viên Saigon Trade";
-  const eventName =
-    curPhoto?.eventName || photos.find((p) => p.eventName)?.eventName || "";
+  const eventName = curPhoto?.eventName || photos.find((p) => p.eventName)?.eventName || "";
 
   return (
     <article
@@ -324,9 +328,7 @@ export default function ReelCard({
             </div>
           ) : (
             <div className="tinder-photo-wrap">
-              {!imgLoaded && (
-                <div className="tinder-media-skeleton" aria-hidden="true" />
-              )}
+              {!imgLoaded && <div className="tinder-media-skeleton" aria-hidden="true" />}
               <img
                 ref={imgRef}
                 src={thumbnail(curPhoto.thumb || curPhoto.src)}
@@ -345,10 +347,7 @@ export default function ReelCard({
         {isMulti ? (
           <div className="tinder-story-bars">
             {photos.map((_, i) => (
-              <div
-                key={i}
-                className={`tinder-story-bar ${i === photoIdx ? "active" : ""}`}
-              />
+              <div key={i} className={`tinder-story-bar ${i === photoIdx ? "active" : ""}`} />
             ))}
           </div>
         ) : null}
@@ -356,16 +355,8 @@ export default function ReelCard({
         {/* Các vùng chạm trái/phải chuyển ảnh bên trong bài */}
         {isTop && isMulti ? (
           <>
-            <div
-              className="tinder-tap-zone left"
-              title="Ảnh trước"
-              onClick={prevPhoto}
-            />
-            <div
-              className="tinder-tap-zone right"
-              title="Ảnh tiếp theo"
-              onClick={nextPhoto}
-            />
+            <div className="tinder-tap-zone left" title="Ảnh trước" onClick={prevPhoto} />
+            <div className="tinder-tap-zone right" title="Ảnh tiếp theo" onClick={nextPhoto} />
           </>
         ) : null}
 
@@ -402,16 +393,10 @@ export default function ReelCard({
         {/* Con dấu LIKE / PASS khi vuốt */}
         {isTop ? (
           <>
-            <div
-              className="tinder-stamp like"
-              style={{ opacity: "var(--drag-like, 0)" }}
-            >
+            <div className="tinder-stamp like" style={{ opacity: "var(--drag-like, 0)" }}>
               THÍCH ❤️
             </div>
-            <div
-              className="tinder-stamp pass"
-              style={{ opacity: "var(--drag-pass, 0)" }}
-            >
+            <div className="tinder-stamp pass" style={{ opacity: "var(--drag-pass, 0)" }}>
               TIẾP ⏩
             </div>
           </>
@@ -433,9 +418,7 @@ export default function ReelCard({
             </span>
           ) : null}
 
-          {reel.caption ? (
-            <p className="tinder-caption">{reel.caption}</p>
-          ) : null}
+          {reel.caption ? <p className="tinder-caption">{reel.caption}</p> : null}
 
           {/* Thanh tương tác trên card */}
           <div className="tinder-card-actions">

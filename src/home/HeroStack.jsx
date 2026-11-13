@@ -49,9 +49,7 @@ export default function HeroStack({ events, say }) {
           title: e.name,
           expCode: `EXP ${String(idx + 1).padStart(2, "0")}`,
           sub:
-            (w ? `Tuần ${w} · ` : "") +
-            dateRange(e.start, e.end) +
-            (e.hall ? ` · ${e.hall}` : ""),
+            (w ? `Tuần ${w} · ` : "") + dateRange(e.start, e.end) + (e.hall ? ` · ${e.hall}` : ""),
         };
       });
     return list.length ? list : [EMPTY];
@@ -75,7 +73,10 @@ export default function HeroStack({ events, say }) {
   // Đóng băng timer khi khuất màn hình
   useEffect(() => {
     const el = wrapRef.current;
-    if (!el || !("IntersectionObserver" in window)) { setIsVisible(true); return undefined; }
+    if (!el || !("IntersectionObserver" in window)) {
+      setIsVisible(true);
+      return undefined;
+    }
     const io = new IntersectionObserver(
       ([entry]) => {
         setIsVisible(entry.isIntersecting);
@@ -131,7 +132,11 @@ export default function HeroStack({ events, say }) {
     if (e.target.closest("a")) return;
     const rect = wrapRef.current?.getBoundingClientRect();
     if (rect) {
-      confetti(e.clientX || rect.left + rect.width / 2, e.clientY || rect.top + rect.height / 3, 30);
+      confetti(
+        e.clientX || rect.left + rect.width / 2,
+        e.clientY || rect.top + rect.height / 3,
+        30,
+      );
     }
     say?.(`Đang xem khung ảnh ${card.expCode}: ${card.title}`);
   };
@@ -150,7 +155,10 @@ export default function HeroStack({ events, say }) {
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
-        onTouchCancel={() => { touchDeltaRef.current = 0; setIsPaused(false); }}
+        onTouchCancel={() => {
+          touchDeltaRef.current = 0;
+          setIsPaused(false);
+        }}
       >
         {/* Dải lỗ đục phim trên (Sprocket Holes & Film Code) */}
         <div className="film-sprockets-bar top" aria-hidden="true">
@@ -174,10 +182,7 @@ export default function HeroStack({ events, say }) {
 
         {/* Khung cửa sổ hiển thị ảnh trượt */}
         <div className="film-viewport">
-          <div
-            className="film-track"
-            style={{ transform: `translate3d(-${active * 100}%, 0, 0)` }}
-          >
+          <div className="film-track" style={{ transform: `translate3d(-${active * 100}%, 0, 0)` }}>
             {cards.map((card, i) => (
               <div
                 key={card.key}

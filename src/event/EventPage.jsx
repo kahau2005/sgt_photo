@@ -10,16 +10,14 @@ import { BRAND, VENUE } from "../config.js";
 import { authHeaders, useAuth } from "../lib/auth.js";
 import { parts, startAt, timeText, useNow } from "../lib/countdown.js";
 import { Header, Footer } from "../ui/Chrome.jsx";
-import { Toast, useToast, shareLink } from "../ui/Toast.jsx";
+import { shareLink } from "../ui/Toast.jsx";
 import { CountUp, Split } from "../ui/fx.jsx";
-import Effects, { markReady } from "../ui/Effects.jsx";
 import Icon from "../ui/Icon.jsx";
 import Modal from "../ui/Modal.jsx";
 import UploadForm from "../ui/UploadForm.jsx";
 import Lightbox from "./Lightbox.jsx";
 import CameraFab from "../ui/CameraFab.jsx";
 
-const id = decodeURIComponent((location.pathname.match(/\/su-kien\/([^/]+)/) || [])[1] || "");
 const ALL = "";
 const GROUP_ID = "tap-the"; /* ?m=tap-the mở thẳng ảnh tập thể */
 const TYPES = [
@@ -133,36 +131,47 @@ function NavCard({ x, label, alignEnd }) {
   );
 }
 
-export default function EventPage() {
-  const [toast, say] = useToast();
+export default function EventPage({ id, search, onReady, openBooth, refresh, navigate, say }) {
   const { user, admin } = useAuth();
   const [settings, setSettings] = useState(null);
   const [d, setD] = useState(null); /* { event, photos, prev, next } */
   const [error, setError] = useState(null); /* { status, message } */
-  const [who, setWho] = useState(() => new URLSearchParams(location.search).get("nguoi") || ALL);
+  const [who, setWho] = useState(() => new URLSearchParams(search).get("nguoi") || ALL);
   const [dept, setDept] = useState(ALL);
   const [type, setType] = useState("all");
   const [upOpen, setUpOpen] = useState(false);
   const lbRef = useRef(null),
     lbGroupRef = useRef(null);
   const deepLinked = useRef(false);
+  const request = useRef(0);
+  const hasAlbum = useRef(false);
 
-  const load = useCallback(
-    () =>
-      jget("/api/su-kien/" + encodeURIComponent(id)).then(setD, (er) =>
-        setError({ status: er.status, message: er.message }),
-      ),
-    [],
-  );
+  const load = useCallback(() => {
+    const sequence = ++request.current;
+    return jget("/api/su-kien/" + encodeURIComponent(id)).then(
+      (data) => {
+        if (sequence !== request.current) return;
+        hasAlbum.current = true;
+        setD(data);
+        setError(null);
+      },
+      (er) => {
+        if (sequence !== request.current) return;
+        if (hasAlbum.current) say(er.message);
+        else setError({ status: er.status, message: er.message });
+      },
+    );
+  }, [id, say]);
   useEffect(() => {
     load();
-    jget("/api/cai-dat").then(setSettings, () => {});
-  }, [load]);
-
-  /* dữ liệu đã có (hoặc lỗi) → màn đỏ chuyển trang mở ra */
+  }, [load, refresh]);
   useEffect(() => {
-    if (d || error) markReady();
-  }, [d, error]);
+    jget("/api/cai-dat").then(setSettings, () => {});
+  }, []);
+
+  useEffect(() => {
+    if (d || error) onReady();
+  }, [d, error, onReady]);
 
   const ev = d && d.event;
   useEffect(() => {
@@ -230,14 +239,14 @@ export default function EventPage() {
   useEffect(() => {
     if (!d || deepLinked.current) return;
     deepLinked.current = true;
-    const m = new URLSearchParams(location.search).get("m");
+    const m = new URLSearchParams(search).get("m");
     if (m === GROUP_ID && d.event.group) {
       lbGroupRef.current.open(0);
       return;
     }
     const at = m ? shown.findIndex((p) => p.id === m) : -1;
     if (at >= 0) lbRef.current.open(at);
-  }, [d, shown]);
+  }, [d, search, shown]);
 
   const onUploaded = () => load();
 
@@ -269,7 +278,7 @@ export default function EventPage() {
     if (!window.confirm(`Xoá vĩnh viễn sự kiện “${ev.name}” cùng ${photos.length} ảnh?`)) return;
     jdel("/api/su-kien/" + ev.id, authHeaders()).then(
       () => {
-        location.href = "/#su-kien";
+        navigate("/#su-kien");
       },
       (er) => say(er.message),
     );
@@ -290,7 +299,6 @@ export default function EventPage() {
 
   return (
     <>
-      <Effects />
       <Header
         say={say}
         nav={[
@@ -633,7 +641,7 @@ export default function EventPage() {
         say={say}
         photos={[...photos.filter((x) => x.thumb).map((x) => x.thumb), ev && ev.cover]}
       />
-      <CameraFab href={ev ? "/?chup=1&su-kien=" + encodeURIComponent(ev.id) : "/?chup=1"} />
+      {ev ? <CameraFab onClick={() => openBooth("camera", ev.id, ev)} /> : null}
 
       <Modal
         open={upOpen && admin}
@@ -664,7 +672,6 @@ export default function EventPage() {
         onDelete={onDelete}
         canDelete={canDeletePhoto}
       />
-      <Toast st={toast} />
     </>
   );
 }
