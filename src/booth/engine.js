@@ -1,4 +1,4 @@
-import { createStickerReactions, expressionScores, normalizeReaction } from "./stickerReactions.js";
+import { createStickerReactions, normalizeReaction } from "./stickerReactions.js";
 /* Bộ máy photo booth (JS thuần, React chỉ hiển thị giao diện):
    nguồn ảnh (camera / ảnh chọn từ máy), vòng vẽ khung ngắm, thu phóng + dời ảnh (kéo, chụm hai ngón, cuộn chuột),
    tỉ lệ khung như điện thoại: mặc định 9:16 (toàn màn hình như TikTok / Reels), đổi được 3:4 (ảnh camera), 1:1; xoay dọc / ngang
@@ -27,7 +27,8 @@ import {
 } from "./frames.js";
 import { drawMakeup, hasMakeup } from "./makeup.js";
 import { FILTERS, filterMatrix, filterCss } from "./filters.js";
-import { getEffect, drawSaigonTradeCheeks, drawEffectStickers } from "./effects.js";
+import { getEffect, drawEffectStickers } from "./effects.js";
+import { preloadStickerImage } from "./stickerEngine.js";
 import { BRAND } from "../config.js";
 
 let stillId = 0; /* mã ảnh tĩnh cho bộ đệm texture của WebGL (một context cho cả trang) */
@@ -242,14 +243,13 @@ export function createBoothEngine() {
     fltM: filterMatrix(savedFilter.k),
     faces: [],
     faceVer: 0,
-    miss: 0,
     faceFor: null,
+    lastVidTime: -1,
+    lastDrawTime: -1,
+    dirty: true,
     maskKey: "",
     dt: 8,
     frameN: 0,
-    rv: false,
-    rvH: 0,
-    newFrame: true,
     q: 1,
     lt: 0,
     la: 30,
@@ -307,6 +307,7 @@ export function createBoothEngine() {
   };
   const subs = new Set();
   function set(p) {
+    S.dirty = true;
     let ch = false;
     for (const k in p)
       if (U[k] !== p[k]) {
@@ -373,7 +374,7 @@ export function createBoothEngine() {
 
   /** Kiểm tra có đang bật tính năng nào cần nhận diện điểm mốc khuôn mặt hay không */
   function needFaceLandmarks() {
-    if (S.effect && S.effect !== "none") return true;
+    if (S.effect === "saigontrade" || getEffect(S.effect).stickers?.length) return true;
     if (!S.beautyOn) return false;
     const B = S.B;
     if (
@@ -381,6 +382,8 @@ export function createBoothEngine() {
       (B.bright || 0) > 0 ||
       (B.rosy || 0) > 0 ||
       (B.blush || 0) > 0 ||
+      (B.glow || 0) > 0 ||
+      !!S.look.temp ||
       (B.slim || 0) > 0 ||
       (B.eyes || 0) > 0 ||
       (B.lip || 0) > 0 ||
@@ -390,14 +393,13 @@ export function createBoothEngine() {
     return hasMakeup(B);
   }
 
-  /* Bám mặt: nhịp dò AI tách rời (~22-24 FPS) kết hợp nội suy Lerp 60 FPS chuẩn TikTok,
-     giúp luồng camera và shader làm đẹp luôn đạt 60 FPS không bao giờ bị drop frame. */
-  let lastDetectTime = 0;
   function detect(src) {
     if (faceState() !== 2 || !src) return;
     if (!needFaceLandmarks()) {
       if (S.faces.length) {
         S.faces = [];
+        S.faceFor = null;
+        S.lastVidTime = -1;
         reactions.reset();
         S.faceVer++;
       }
@@ -408,113 +410,33 @@ export function createBoothEngine() {
       vid = S.vid;
     if (still) {
       if (S.faceFor === S.src) return;
-      S.faceFor = S.src;
+    } else if (!src.synced) {
+      const curTime = videoFrameTime(vid);
+      if (curTime === S.lastVidTime) return;
+      S.lastVidTime = curTime;
+    }
+    if (S.faceFor !== (still ? S.src : null)) {
+      S.faceFor = null;
       S.faces = [];
       reactions.reset();
-    } else {
-      if (S.faceFor) {
-        S.faceFor = null;
-        S.faces = [];
-        reactions.reset();
-      }
-      if (!S.rv && vid.requestVideoFrameCallback) {
-        S.rv = true;
-        const cb = () => {
-          S.newFrame = true;
-          S.rvH = vid.requestVideoFrameCallback(cb);
-        };
-        cb();
-      }
-      if (S.rv && !S.newFrame) return; /* chỉ dò khi video có khung mới */
-      /* Khóa nhịp AI ở 22-24 FPS (khoảng 42ms/lần) để CPU/GPU luôn rảnh rỗi phục vụ 60 FPS cho camera & shader */
-      if (now - lastDetectTime < 42) return;
     }
-    lastDetectTime = now;
-    if (S.rv) S.newFrame = false;
     try {
-      const r = faceDetect(src.el, now, true),
-        L = (r && r.faceLandmarks) || [];
-      if (!L.length) {
-        if (++S.miss > 6 && S.faces.length) {
-          S.faces = [];
-          reactions.reset();
-          S.faceVer++;
-        }
-        return;
+      const res = faceDetect(src.el, now);
+      if (res?.faces) {
+        if (still) S.faceFor = S.src;
+        S.faces = res.faces;
+        if (S.faces.length)
+          reactions.update(S.faces, getEffect(S.effect).stickers || [], now, { live: !still });
+        else reactions.reset();
+        S.faceVer++;
       }
-      S.miss = 0;
-      const old = S.faces,
-        used = {},
-        nf = [];
-      for (let fIdx = 0; fIdx < L.length; fIdx++) {
-        const lm = L[fIdx],
-          nPts = lm.length;
-        const cx = (lm[234].x + lm[454].x) / 2,
-          cy = (lm[10].y + lm[152].y) / 2;
-        const fw = Math.hypot(lm[454].x - lm[234].x, lm[454].y - lm[234].y) || 0.3;
-        let best = -1,
-          bd = 0.25;
-        for (let k = 0; k < old.length; k++) {
-          if (used[k]) continue;
-          const d = Math.hypot(old[k].cx - cx, old[k].cy - cy);
-          if (d < bd) {
-            bd = d;
-            best = k;
-          }
-        }
-        if (best >= 0 && old[best].p && old[best].p.length === nPts) {
-          used[best] = 1;
-          const fObj = old[best],
-            oraw = fObj.raw;
-          for (let i = 0; i < nPts; i++) {
-            oraw[i][0] = lm[i].x;
-            oraw[i][1] = lm[i].y;
-          }
-          fObj.seenAt = now;
-          fObj.cx = cx;
-          fObj.cy = cy;
-          nf.push(fObj);
-        } else {
-          const P = new Array(nPts),
-            raw = new Array(nPts);
-          for (let i = 0; i < nPts; i++) {
-            const qx = lm[i].x,
-              qy = lm[i].y;
-            P[i] = [qx, qy];
-            raw[i] = [qx, qy];
-          }
-          nf.push({ p: P, makeup: P, raw, seenAt: now, cx, cy, cur: P });
-        }
-      }
-      nf.forEach((face, index) => {
-        face.expressions = expressionScores(r.faceBlendshapes?.[index]?.categories);
-      });
-      reactions.update(nf, getEffect(S.effect).stickers || [], now, { live: !S.src });
-      S.faces = nf;
-      S.faceVer++;
     } catch (e) {
       /* bỏ qua */
     }
-    S.dt = S.dt * 0.8 + (performance.now() - now) * 0.2;
-  }
-
-  /* Nội suy mềm điểm mốc (Lerp) 60 FPS theo chuẩn TikTok:
-     Dù AI dò ở 22-24 FPS thì các điểm mốc mặt và sticker vẫn lướt mượt mà ở 60 FPS */
-  function lerpFaces() {
-    const F = S.faces;
-    if (!F || !F.length) return;
-    const a = 0.42;
-    for (let k = 0; k < F.length; k++) {
-      const fObj = F[k],
-        p = fObj.p,
-        raw = fObj.raw;
-      if (!p || !raw) continue;
-      const n = Math.min(p.length, raw.length);
-      for (let i = 0; i < n; i++) {
-        p[i][0] += (raw[i][0] - p[i][0]) * a;
-        p[i][1] += (raw[i][1] - p[i][1]) * a;
-      }
-      fObj.cur = p;
+    if (!still && S.faces.length && now - S.faces[0].seenAt > 350) {
+      S.faces = [];
+      reactions.reset();
+      S.faceVer++;
     }
   }
 
@@ -545,12 +467,14 @@ export function createBoothEngine() {
       bon = S.beautyOn;
     const sm = bon ? (B.smooth || 0) / 100 : 0;
     const br = bon ? (B.bright || 0) / 100 : 0;
-    const ro = bon ? Math.min(1.0, ((B.rosy || 0) + (B.blush || 0) * 0.75) / 100) : 0;
+    const ro = bon ? Math.min(1.0, Math.max(B.rosy || 0, (B.blush || 0) * 0.65) / 100) : 0;
     const gl = bon ? (B.glow || 0) / 100 : 0;
     const eyes = bon ? (B.eyes || 0) / 100 : 0;
     const slim = bon ? (B.slim || 0) / 100 : 0;
     const lip = bon ? (B.lip || 0) / 100 : 0;
     const toneAmt = bon ? (B.tone || 0) / 100 : 0;
+    const g = glLook(S.look);
+    const temp = bon ? g.temp : 0;
     const fx = S.flt && S.flt !== "none" && S.fltM ? S.fltA / 100 : 0;
     const ev = S.ev || 0;
     if (
@@ -562,13 +486,18 @@ export function createBoothEngine() {
       slim <= 0.001 &&
       lip <= 0.001 &&
       toneAmt <= 0.001 &&
+      Math.abs(temp) <= 0.001 &&
       fx <= 0.001 &&
       Math.abs(ev) < 0.01
     ) {
       return src;
     }
     const still = src.el === S.src,
-      F = S.faces;
+      F = faceState() === 2 ? S.faces : [];
+    /* Giống FilterStudio.jsx: khi chưa có mặt trong khung và không bật lọc màu / bù sáng thì vẽ thẳng camera gốc 0 tốn GPU */
+    if (!still && !F.length && fx <= 0.001 && Math.abs(ev) < 0.01) {
+      return src;
+    }
     for (let i = 0; i < F.length; i++) F[i].cur = F[i].p;
     if (still && !S.src._stId) S.src._stId = ++stillId;
     /* Giữ nguyên độ phân giải HD gốc của camera (tối đa 1280px khi preview, giống trang /filter) để không phải scale 2 lần mỗi frame */
@@ -578,8 +507,7 @@ export function createBoothEngine() {
         64,
         Math.min(src.w, preview ? maxPrevW : MAX_LONG, Math.round(targetW * (preview ? S.q : 1))),
       ),
-      oh = Math.round((ow * src.h) / src.w),
-      g = glLook(S.look);
+      oh = Math.round((ow * src.h) / src.w);
     const cv = glRender({
       el: src.el,
       w: src.w,
@@ -601,7 +529,7 @@ export function createBoothEngine() {
       lipT: g.lipT,
       tone: g.tone,
       toneP: bon ? [toneAmt, g.toneM, g.toneS] : [0, 0, 0],
-      temp: bon ? g.temp : 0,
+      temp,
       cm: S.fltM && S.fltM.cm,
       co: S.fltM && S.fltM.co,
       fx,
@@ -667,10 +595,6 @@ export function createBoothEngine() {
       }
       const gx = cx0 - dw / 2 + S.px * mx * (src.mirror ? -1 : 1),
         gy = cy0 - dh / 2 + S.py * my;
-      if (pv) {
-        detect(src);
-        lerpFaces();
-      }
       let s2 = glPrep(src, pv, dw);
       const usedGL = !!s2;
       if (!s2) {
@@ -729,13 +653,30 @@ export function createBoothEngine() {
   }
   function compose(c, w, hh, kind, still) {
     const src = still || srcSize();
+    if (src && (c === S.ctx || still)) detect(src);
     drawFrame(c, w, hh, kind, (c2, area, round) => paintPhoto(c2, src, area, round), S.info);
+  }
+  let cameraFrameCallback = 0;
+  let cameraMediaTime = -1;
+  function videoFrameTime(video) {
+    return video?.requestVideoFrameCallback ? cameraMediaTime : (video?.currentTime ?? -1);
   }
   function loop() {
     if (!S.open) return;
-    perf();
     if (!U.res) {
-      compose(S.ctx, S.view.width, S.view.height, S.frame);
+      const v = S.vid;
+      const liveReady = !S.src && v && v.readyState >= 2 && v.videoWidth > 0;
+      const vt = liveReady ? videoFrameTime(v) : -1;
+      const needDraw =
+        S.dirty ||
+        (liveReady && vt !== S.lastDrawTime) ||
+        (!!S.src && S.faceFor !== S.src && faceState() === 2 && needFaceLandmarks());
+      if (needDraw) {
+        perf();
+        if (liveReady) S.lastDrawTime = vt;
+        S.dirty = false;
+        compose(S.ctx, S.view.width, S.view.height, S.frame);
+      }
     }
     if (Math.abs(S.zrMin - S.minZ) > 0.004) {
       S.zrMin = +S.minZ.toFixed(3);
@@ -753,6 +694,7 @@ export function createBoothEngine() {
 
   /* ---- thu phóng + cắt ảnh ---- */
   function zoomSet(z) {
+    S.dirty = true;
     S.z = Math.min(4, Math.max(S.minZ, z));
     S.px = clamp(S.px, -1, 1);
     S.py = clamp(S.py, -1, 1);
@@ -811,22 +753,18 @@ export function createBoothEngine() {
       S.view.width = d.w;
       S.view.height = d.h;
     }
+    S.dirty = true;
     set({ ratio: S.ratio, land: S.land, vw: d.w, vh: d.h });
   }
-  /* luồng camera cần xin, theo tỉ lệ và chiều như app camera: 3:4 / 4:3 (trọn cảm biến, 1:1 cắt từ đây), 9:16 / 16:9 (như quay video) */
-  const camKey = () => (S.land ? "L" : "P") + (S.ratio === "9:16" ? "169" : "43");
+  const camKey = () => "HD720";
   function setShape(ratio, land) {
     if (S.rec || S.counting || !RATIOS[ratio]) return;
     const changed = ratio !== S.ratio || land !== S.land;
-    const ratioChanged = ratio !== S.ratio;
     S.ratio = ratio;
     S.land = !!land;
     if (!changed) return;
     applyDims();
     zoomReset(!!S.stream && !S.src);
-    /* Chỉ xin lại luồng camera khi tỉ lệ cảm biến thực sự đổi (3:4 <-> 9:16).
-       Tuyệt đối KHÔNG xin lại camera khi chỉ xoay ngang/dọc vì sẽ gây ngắt stream, giật nháy đen và không chụp được */
-    if (S.stream && ratioChanged && camKey() !== S.camKey) startCam();
   }
   function showHint() {
     set({ hint: true });
@@ -837,6 +775,15 @@ export function createBoothEngine() {
   /* ---- camera ---- */
   function stopCam() {
     S.camSeq++; /* luồng đang xin dở (getUserMedia chưa trả) sẽ bị bỏ khi về */
+    if (cameraFrameCallback) S.vid?.cancelVideoFrameCallback?.(cameraFrameCallback);
+    cameraFrameCallback = 0;
+    cameraMediaTime = -1;
+    S.lastVidTime = -1;
+    S.lastDrawTime = -1;
+    S.faceFor = null;
+    S.faces = [];
+    reactions.reset();
+    S.dirty = true;
     if (S.stream) {
       S.stream.getTracks().forEach((t) => t.stop());
       S.stream = null;
@@ -925,64 +872,33 @@ export function createBoothEngine() {
     }
     const my = S.camSeq,
       base = S.dev ? { deviceId: { exact: S.dev } } : { facingMode: S.facing };
-    const vc = (w, h) => ({
-      width: { ideal: w },
-      height: { ideal: h },
-      frameRate: { ideal: 30 },
-      ...base,
-    });
-    const key = camKey(),
-      CAM = { P43: [960, 1280], L43: [1280, 960], P169: [720, 1280], L169: [1280, 720] };
-    const [iw, ih] = CAM[key],
-      want = iw / ih,
-      sensor = key.endsWith("169") ? 16 / 9 : 4 / 3;
-    const vcA = (w, h, a, exact) => ({
-      ...vc(w, h),
-      aspectRatio: exact ? { exact: a } : { ideal: a },
-    });
-    /* Xin chuẩn HD 720p @ 30fps (giống hệt trang /filter) để phần cứng webcam luôn đạt 30/60 FPS mượt nhất,
-       kết hợp GPU Micro-Sharpening trong shader để hình ảnh sắc nét mà không bị tụt FPS của chế độ MJPEG 1080p. */
-    const tries = TOUCH
-      ? [
-          vcA(Math.max(iw, ih), Math.min(iw, ih), sensor, false),
-          vcA(iw, ih, want, false),
-          vc(iw, ih),
-        ]
-      : [vc(1280, 720), base];
-    const fits = (st) => {
-      if (!TOUCH) return true;
-      const t = st.getVideoTracks()[0],
-        q = t && t.getSettings ? t.getSettings() : {};
-      if (!q.width || !q.height) return true;
-      return Math.abs(Math.max(q.width, q.height) / Math.min(q.width, q.height) - sensor) < 0.08;
-    };
-    S.camKey = key;
-    const cameraProfile = JSON.stringify([key, S.facing, S.dev]);
-    const preferred = TOUCH ? (mobileCameraAttempts.get(cameraProfile) ?? 0) : 0;
-    const order = [preferred, ...tries.keys()].filter((index, i) => i === 0 || index !== preferred);
-    const tryOpen = (attempt) => {
-      const index = order[attempt];
-      const hasNext = attempt < order.length - 1;
-      return md.getUserMedia({ video: tries[index], audio: false }).then(
+    /* Cấu hình camera giống hệt trang /filter (FilterStudio.jsx):
+       Luôn mở chuẩn phần cứng 1280×720 @ 30fps để đạt tốc độ khung hình mượt nhất (không bị ép sang MJPEG 4:3 15fps). */
+    const tries = [
+      {
+        ...base,
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+        frameRate: { ideal: 30 },
+      },
+      base,
+    ];
+    S.camKey = camKey();
+    const tryOpen = (attempt) =>
+      md.getUserMedia({ video: tries[attempt], audio: false }).then(
         (s) => {
           if (my !== S.camSeq || !S.open) {
             s.getTracks().forEach((t) => t.stop());
             return;
           }
-          if (hasNext && index !== tries.length - 1 && !fits(s)) {
-            s.getTracks().forEach((t) => t.stop());
-            return tryOpen(attempt + 1);
-          }
-          if (TOUCH) mobileCameraAttempts.set(cameraProfile, index);
           return s;
         },
         (err) => {
           if (my !== S.camSeq || !S.open) return;
-          if (hasNext) return tryOpen(attempt + 1);
+          if (attempt < tries.length - 1) return tryOpen(attempt + 1);
           throw err;
         },
       );
-    };
     tryOpen(0)
       .then((s) => {
         if (!s) return;
@@ -991,7 +907,19 @@ export function createBoothEngine() {
           return;
         } /* đã đóng / đổi nguồn trong lúc chờ */
         S.stream = s;
+        S.lastVidTime = -1;
+        S.lastDrawTime = -1;
+        S.dirty = true;
         S.vid.srcObject = s;
+        const video = S.vid;
+        if (video.requestVideoFrameCallback) {
+          const onFrame = (_, frame) => {
+            if (my !== S.camSeq) return;
+            cameraMediaTime = frame.mediaTime;
+            cameraFrameCallback = video.requestVideoFrameCallback(onFrame);
+          };
+          cameraFrameCallback = video.requestVideoFrameCallback(onFrame);
+        }
         S.vid.play().catch(() => {});
         S.src = null;
         reactions.reset();
@@ -1107,14 +1035,20 @@ export function createBoothEngine() {
   /* ---- mở / đóng ---- */
   function open(mode, seq) {
     reactions.reset();
-    if (getEffect(S.effect).stickers?.some((stk) => normalizeReaction(stk.reaction)))
+    const initEf = getEffect(S.effect);
+    if (initEf.stickers?.some((stk) => normalizeReaction(stk.reaction)))
       faceLoad(undefined, { expressions: true });
-    loadArt();
+    loadArt(() => {
+      S.dirty = true;
+    });
     if (faceState() === 0) faceLoad();
     S.open = true;
     S.q = 1;
     S.lt = 0;
     S.ln = 0;
+    S.lastVidTime = -1;
+    S.lastDrawTime = -1;
+    S.dirty = true;
     S.info = frameInfo(S.title);
     set({ res: false });
     const mobile = isMobileDevice();
@@ -1143,7 +1077,10 @@ export function createBoothEngine() {
     } else {
       S.src = null;
       reactions.reset();
-      startCam();
+      /* Tránh gọi getUserMedia 2 lần liên tiếp trong React StrictMode làm nghẽn driver webcam */
+      later(() => {
+        if (S.open && !S.src && !S.stream) startCam();
+      }, 0);
     } /* "Mở máy ảnh": luôn về camera (bỏ ảnh đã chọn lần trước) */
   }
   function close() {
@@ -1163,9 +1100,6 @@ export function createBoothEngine() {
       clearTimeout(S.focusTimer);
       S.focusTimer = null;
     }
-    if (S.rvH && S.vid && S.vid.cancelVideoFrameCallback) S.vid.cancelVideoFrameCallback(S.rvH);
-    S.rv = false;
-    S.rvH = 0;
     if (S.resUrl) {
       URL.revokeObjectURL(S.resUrl);
       S.resUrl = "";
@@ -1679,6 +1613,7 @@ export function createBoothEngine() {
     setTitle: (t) => {
       S.title = t || "";
       S.info = frameInfo(S.title);
+      S.dirty = true;
     },
     /** dòng ghi chú dưới thanh làm đẹp (đang tải / lỗi bộ nhận diện) */
     note: (t) => set({ note: t || "" }),
@@ -1783,6 +1718,13 @@ export function createBoothEngine() {
       const ef = getEffect(id);
       if (ef.stickers?.some((stk) => normalizeReaction(stk.reaction)))
         faceLoad(undefined, { expressions: true });
+      for (const sticker of ef.stickers || []) {
+        if (sticker.url) {
+          preloadStickerImage(sticker.url).then(() => {
+            if (S.effect === ef.id) S.dirty = true;
+          });
+        }
+      }
       if (ef.id !== "none") {
         // Lưu snapshot trạng thái ban đầu của người dùng trước khi áp dụng filter
         if (!S.baseState) {
@@ -1791,12 +1733,21 @@ export function createBoothEngine() {
             look: { ...S.look },
             flt: S.flt,
             fltA: S.fltA,
+            ev: S.ev,
           };
         }
         if (ef.preset) {
-          if (ef.preset.B) Object.assign(S.B, ef.preset.B);
-          if (ef.preset.look) Object.assign(S.look, ef.preset.look);
-          if (ef.preset.flt) {
+          for (const k in S.B) S.B[k] = 0;
+          if (ef.preset.B) {
+            Object.assign(S.B, ef.preset.B);
+          }
+          if (ef.isCustom) {
+            S.look = cleanLook({ ...ef.preset.look, temp: ef.preset.B?.temp });
+          } else if (ef.preset.look) {
+            Object.assign(S.look, ef.preset.look);
+          }
+          S.ev = typeof ef.preset.ev === "number" ? ef.preset.ev : 0;
+          if (ef.preset.flt && ef.preset.flt !== "none") {
             S.flt = ef.preset.flt;
             S.fltA = ef.preset.fltA || 0;
             S.fltM = filterMatrix(ef.preset.flt);
@@ -1815,6 +1766,7 @@ export function createBoothEngine() {
           S.flt = S.baseState.flt;
           S.fltA = S.baseState.fltA;
           S.fltM = filterMatrix(S.flt);
+          S.ev = S.baseState.ev || 0;
           S.baseState = null;
         } else {
           S.B.lip = 0;
@@ -1822,12 +1774,20 @@ export function createBoothEngine() {
           S.flt = "none";
           S.fltA = 0;
           S.fltM = null;
+          S.ev = 0;
         }
         S.effect = "none";
+        saveLook();
+        storeFilter(S.flt, S.fltA);
       }
-      saveLook();
-      storeFilter(S.flt, S.fltA);
-      set({ effect: S.effect, B: { ...S.B }, look: { ...S.look }, flt: S.flt, fltA: S.fltA });
+      set({
+        effect: S.effect,
+        B: { ...S.B },
+        look: { ...S.look },
+        flt: S.flt,
+        fltA: S.fltA,
+        ev: S.ev,
+      });
       if (faceState() === 0) faceLoad();
       S.fx.sfx("click");
     },

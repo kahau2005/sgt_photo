@@ -17,6 +17,7 @@ import {
 } from "../booth/stickerEngine.js";
 import { renderBeauty } from "../booth/beauty/beautyCore.js";
 import { filterMatrix } from "../booth/filters.js";
+import { cleanLook, glLook } from "../booth/looks.js";
 import {
   getCustomFilters,
   saveCustomFilter,
@@ -726,20 +727,7 @@ export default function FilterStudio() {
             setFaceCount(0);
           }
 
-          // 2. Nội suy điểm mốc mềm (Lerp 60 FPS) giúp bám mặt & sticker mượt như nhung
           const faces = facesRef.current;
-          if (faces && faces.length) {
-            for (let f = 0; f < faces.length; f++) {
-              const fObj = faces[f];
-              if (!fObj.p || !fObj.raw) continue;
-              const n = Math.min(fObj.p.length, fObj.raw.length);
-              for (let i = 0; i < n; i++) {
-                fObj.p[i][0] += (fObj.raw[i][0] - fObj.p[i][0]) * 0.42;
-                fObj.p[i][1] += (fObj.raw[i][1] - fObj.p[i][1]) * 0.42;
-              }
-              fObj.cur = fObj.p;
-            }
-          }
 
           const rRect = { x: 0, y: 0, w: sw, h: sh };
           const b = beautyRef.current;
@@ -763,6 +751,7 @@ export default function FilterStudio() {
             c.drawImage(srcEl, 0, 0, sw, sh);
           } else {
             const fltM = col.flt && col.flt !== "none" ? filterMatrix(col.flt) : null;
+            const style = glLook(cleanLook({ ...lookRef.current, temp: b.temp }));
             let outCv = null;
             try {
               outCv = renderBeauty({
@@ -772,12 +761,14 @@ export default function FilterStudio() {
                 faces,
                 sm: (b.smooth || 0) / 100,
                 br: (b.bright || 0) / 100,
-                ro: (b.rosy || 0) / 100,
+                ro: Math.min(1, Math.max(b.rosy || 0, (b.blush || 0) * 0.65) / 100),
                 gl: (b.glow || 0) / 100,
                 slim: (b.slim || 0) / 100,
                 eyes: (b.eyes || 0) / 100,
                 lip: (b.lip || 0) / 100,
-                temp: b.temp || 0,
+                lipCol: style.lipCol,
+                lipT: style.lipT,
+                temp: style.temp,
                 cm: fltM ? fltM.cm : null,
                 co: fltM ? fltM.co : null,
                 fx: col.flt && col.flt !== "none" ? (col.fltA || 0) / 100 : 0,

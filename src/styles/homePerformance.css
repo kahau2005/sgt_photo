@@ -14,6 +14,22 @@
   padding: 60px 0 80px;
 }
 
+/* Khi mở Photo Booth toàn màn hình: ngắt toàn bộ vẽ nền trang chủ (mesh blur 80px, animation, shadow) để nhường 100% GPU cho camera như trang /filter */
+html.booth-open .app-bg {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+html.booth-open .app-bg *,
+html.booth-open .app-bg *::before,
+html.booth-open .app-bg *::after {
+  animation-play-state: paused !important;
+  transition: none !important;
+  filter: none !important;
+  -webkit-filter: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
 /* Animation chỉ chạy khi vùng chứa đang được nhìn thấy. */
 [data-off],
 [data-off] *,

@@ -64,7 +64,8 @@ function useCamTilt(tiltRef) {
     };
     const tick = (t) => {
       raf = requestAnimationFrame(tick);
-      if (!vis || document.hidden) return;
+      if (!vis || document.hidden || document.documentElement.classList.contains("booth-open"))
+        return;
       if (!active) {
         tg.x = Math.sin(t / 2700) * 0.28;
         tg.y = Math.cos(t / 3400) * 0.18;

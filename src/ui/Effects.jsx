@@ -97,6 +97,7 @@ function useTapRipple() {
   useEffect(() => {
     if (skipCurtain) return undefined;
     const on = (e) => {
+      if (html.classList.contains("booth-open")) return;
       if (e.button === 0 && e.target.closest && e.target.closest(TAP)) ripple(e.clientX, e.clientY);
     };
     window.addEventListener("pointerdown", on);
@@ -165,6 +166,7 @@ function usePauseOffscreen() {
     };
     observe(document.body);
     const mo = new MutationObserver((entries) => {
+      if (html.classList.contains("booth-open")) return;
       for (const entry of entries) {
         entry.addedNodes.forEach(observe);
         entry.removedNodes.forEach((node) => {

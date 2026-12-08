@@ -278,11 +278,6 @@ export default function Booth({
       if (iconRotRef.current !== newRot) {
         setIconRot(newRot);
       }
-
-      // Chỉ cập nhật khi trạng thái thực sự thay đổi để tránh vòng lặp giật nháy
-      if (uRatioRef.current !== "1:1" && uLandRef.current !== isLand) {
-        eng.setShape(uRatioRef.current, isLand);
-      }
     };
 
     const onTurn = () => {
@@ -322,7 +317,8 @@ export default function Booth({
       }
     };
 
-    if (window.DeviceOrientationEvent) {
+    const listenMotion = isMobileDevice() && !!window.DeviceOrientationEvent;
+    if (listenMotion) {
       window.addEventListener("deviceorientation", onDeviceMotion, true);
     }
 
@@ -334,7 +330,7 @@ export default function Booth({
       if (window.screen?.orientation) {
         window.screen.orientation.removeEventListener("change", onTurn);
       }
-      if (window.DeviceOrientationEvent) {
+      if (listenMotion) {
         window.removeEventListener("deviceorientation", onDeviceMotion, true);
       }
     };

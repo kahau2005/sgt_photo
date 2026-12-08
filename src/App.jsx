@@ -63,6 +63,18 @@ export default function App() {
   }, [id, route, openBooth]);
   const boothOpen = !!booth;
   useEffect(() => {
+    const html = document.documentElement;
+    html.classList.toggle("booth-open", boothOpen);
+    if (boothOpen) {
+      document.querySelectorAll(".app-bg video").forEach((v) => {
+        try {
+          if (!v.paused) v.pause();
+        } catch {}
+      });
+    }
+    return () => html.classList.remove("booth-open");
+  }, [boothOpen]);
+  useEffect(() => {
     if (id && boothOpen) load();
   }, [id, boothOpen, load]);
 
@@ -86,33 +98,35 @@ export default function App() {
 
   return (
     <>
-      <Effects />
-      <Suspense fallback={null}>
-        {id ? (
-          <EventPage
-            key={route.pathname + route.search}
-            id={id}
-            search={route.search}
-            onReady={onReady}
-            openBooth={openBooth}
-            refresh={refresh}
-            navigate={navigate}
-            say={say}
-          />
-        ) : (
-          <HomePage
-            events={events}
-            failed={failed}
-            live={live}
-            load={load}
-            onReady={onReady}
-            openBooth={openBooth}
-            say={say}
-            createReelPhoto={reelPhoto}
-            onClearCreateReelPhoto={closeReel}
-          />
-        )}
-      </Suspense>
+      <div className="app-bg" aria-hidden={boothOpen || undefined}>
+        <Effects />
+        <Suspense fallback={null}>
+          {id ? (
+            <EventPage
+              key={route.pathname + route.search}
+              id={id}
+              search={route.search}
+              onReady={onReady}
+              openBooth={openBooth}
+              refresh={refresh}
+              navigate={navigate}
+              say={say}
+            />
+          ) : (
+            <HomePage
+              events={events}
+              failed={failed}
+              live={live}
+              load={load}
+              onReady={onReady}
+              openBooth={openBooth}
+              say={say}
+              createReelPhoto={reelPhoto}
+              onClearCreateReelPhoto={closeReel}
+            />
+          )}
+        </Suspense>
+      </div>
       {booth ? (
         <Suspense fallback={null}>
           <Booth
