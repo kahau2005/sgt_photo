@@ -8,7 +8,7 @@
    Phần vẽ, camera, quay video, làm đẹp nằm trong engine.js; component này chỉ dựng giao diện và nối sự kiện. */
 import "../styles/booth.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { createBoothEngine, MAX_REC, ratioLabel, isLandscape } from "./engine.js";
+import { createBoothEngine, MAX_REC, ratioLabel, isLandscape, isMobileDevice } from "./engine.js";
 import { isoWeek } from "./frames.js";
 import { FILTERS } from "./filters.js";
 import { LOOKS } from "./looks.js";
