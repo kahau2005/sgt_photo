@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- "Photo Album" app in Odoo: manage event visits, photos / videos and halls (the web album's data).
+<!-- "Photo Album" app in Odoo: manage event visits, photos / videos, personal model galleries and halls.
      Visible to SGT Album Web users (User / Administrator) only; Configuration is for Administrators. -->
 <odoo>
     <menuitem id="menu_sgt_album_web_root"
@@ -19,11 +19,11 @@
               action="action_sgt_album_personal_media" sequence="28"/>
     <menuitem id="menu_sgt_album_config" name="Configuration" parent="menu_sgt_album_web_root"
               groups="group_sgt_album_web_admin" sequence="90"/>
-    <menuitem id="menu_sgt_album_cloudinary_config" name="Cloudinary &amp; AI Settings" parent="menu_sgt_album_config"
+    <menuitem id="menu_sgt_album_cloudinary_config" name="Cloudinary Settings" parent="menu_sgt_album_config"
               action="action_sgt_album_config" sequence="5"/>
     <menuitem id="menu_sgt_album_hall" name="Halls" parent="menu_sgt_album_config"
               action="action_sgt_album_hall" sequence="10"/>
 
-    <!-- version 19.0.1.1.0 stored the web URL for a menu that opened the web; no longer used -->
-    <delete model="ir.config_parameter" search="[('key', '=', 'sgt_album_web.url')]"/>
+    <!-- Clean up unused or removed config parameters -->
+    <delete model="ir.config_parameter" search="[('key', 'in', ('sgt_album_web.url', 'sgt_album_web.gemini_api_key', 'sgt_album_web.gemini_model', 'sgt_album_web.ai_model_prompt'))]"/>
 </odoo>

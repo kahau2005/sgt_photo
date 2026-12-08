@@ -261,6 +261,34 @@ class SgtAlbumEventItem(models.Model):
                 '</a>'
             ) % (rec.poster_url, rec.poster_thumb_url or rec.poster_url) if rec.poster_url else False
 
+    @api.model
+    def _ensure_personal_gallery_store(self):
+        Event = self.env['sgt.album.event'].sudo().with_context(active_test=False)
+        store = Event.search([('slug', '=', 'sgt-personal-gallery-store')], limit=1)
+        if not store:
+            store = Event.create({
+                'name': '🔒 Kho Lưu Trữ Ảnh Model Cá Nhân (Personal Galleries)',
+                'slug': 'sgt-personal-gallery-store',
+                'organizer': 'Saigon Trade Personal Gallery',
+                'description': 'Kho lưu trữ riêng các ảnh Model của từng thành viên trên trang /gallery.',
+                'date_start': fields.Date.context_today(self),
+                'active': False,
+            })
+        return store
+
+    @api.model
+    def default_get(self, fields_list):
+        res = super().default_get(fields_list)
+        if self.env.context.get('personal_gallery_mode'):
+            store = self._ensure_personal_gallery_store()
+            if 'event_id' in fields_list:
+                res['event_id'] = store.id
+            if 'name' in fields_list and not res.get('name'):
+                res['name'] = f'✨ [Model] {self.env.user.name}'
+            if 'organizer' in fields_list:
+                res['organizer'] = f'u_{self.env.uid}:model'
+        return res
+
     def _upload_poster_binary(self, vals, old_pid=None):
         if self.env.context.get('skip_cloudinary_intercept'):
             return vals
@@ -268,7 +296,10 @@ class SgtAlbumEventItem(models.Model):
         if vals.get('poster') and not vals.get('poster_url'):
             if old_pid:
                 destroy_asset(self.env, old_pid, 'image')
-            info = upload_bytes(self.env, vals['poster'], filename='poster.jpg', resource_type='image', subfolder='posters', max_dim=2400)
+            org = str(vals.get('organizer') or '')
+            is_personal = self.env.context.get('personal_gallery_mode') or org.startswith('u_')
+            sub = f'personal/u_{self.env.uid}/models' if is_personal else 'posters'
+            info = upload_bytes(self.env, vals['poster'], filename='model.jpg' if is_personal else 'poster.jpg', resource_type='image', subfolder=sub, max_dim=2560 if is_personal else 2400)
             vals.update({
                 'poster_url': info['url'],
                 'poster_public_id': info['public_id'],

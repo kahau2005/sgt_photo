@@ -51,7 +51,7 @@ export function Header({ nav, cta, say }) {
                 href="/gallery"
                 className="acct-chip"
                 style={{ textDecoration: "none" }}
-                title={user.login + " · Mở Gallery cá nhân & AI Model"}
+                title={user.login + " · Mở Gallery Model cá nhân"}
               >
                 <Icon name="sparkle" size={15} />
                 <span className="acct-nm">{user.name}</span>

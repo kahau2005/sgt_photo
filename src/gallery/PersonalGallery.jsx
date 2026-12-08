@@ -1,21 +1,19 @@
-/* Trang Gallery cá nhân & AI Model (/gallery):
-   - Mỗi người dùng đăng nhập bằng tài khoản Odoo có kho ảnh chụp riêng tư.
-   - Tab 1 (Ảnh đã chụp): dưới mỗi ảnh có nút "✨ Tạo Model" gửi ảnh gốc + Prompt cấu hình trên Odoo sang Gemini AI.
-   - Tab 2 (Model): hiển thị các hình AI Model đã tạo, hỗ trợ xem đối chiếu, tải về máy và xoá. */
-import { useCallback, useEffect, useState, lazy, Suspense } from "react";
-import { jget, jpost, jdel } from "../lib/api.js";
+/* Trang Kho Lưu Trữ Ảnh Model Cá Nhân (/gallery):
+   Chỉ lưu trữ các ảnh Model do chính người dùng đăng nhập tải lên và lưu trong Odoo (file lưu trên Cloudinary). */
+import { useCallback, useEffect, useRef, useState } from "react";
+import { jget, fpost, jdel } from "../lib/api.js";
 import { useAuth, refreshAuth } from "../lib/auth.js";
+import { prepare } from "../lib/image.js";
 import { BRAND } from "../config.js";
 import { Header, Footer, LoginForm } from "../ui/Chrome.jsx";
 import { Toast, useToast } from "../ui/Toast.jsx";
 import Effects from "../ui/Effects.jsx";
-import CameraFab from "../ui/CameraFab.jsx";
 import Modal from "../ui/Modal.jsx";
 import Icon from "../ui/Icon.jsx";
 
-const Booth = lazy(() => import("../booth/Booth.jsx"));
+const MAX_RAW_BYTES = 12 * 1024 * 1024;
 
-/** Ép trình duyệt tải file ảnh về máy từ URL Cloudinary (chèn fl_attachment hoặc fetch blob) */
+/** Tải trực tiếp file ảnh về máy từ URL Cloudinary */
 async function downloadImage(url, filename) {
   if (!url) return;
   const dlUrl = url.includes("/upload/")
@@ -47,53 +45,24 @@ async function downloadImage(url, filename) {
 
 export default function PersonalGallery() {
   const [toast, say] = useToast();
-  const { user, admin, ready } = useAuth();
-  const [tab, setTab] = useState(() =>
-    typeof location !== "undefined" && location.hash === "#model" ? "model" : "photo",
-  );
-  const [photos, setPhotos] = useState([]);
-  const [models, setModels] = useState([]);
+  const { user, ready } = useAuth();
+  const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
   const [loadErr, setLoadErr] = useState("");
-  /* map { [photoId]: true } cho phép biết ảnh nào đang tạo AI Model */
-  const [generating, setGenerating] = useState({});
-  /* ảnh Model vừa tạo xong gần nhất để hiện thanh mở nhanh */
-  const [justCreated, setJustCreated] = useState(null);
-  /* mục đang chờ xác nhận xoá */
+  const [upProg, setUpProg] = useState(null); /* { done, total } */
+  const [dragOver, setDragOver] = useState(false);
   const [confirmDel, setConfirmDel] = useState(null);
   const [deleting, setDeleting] = useState(false);
-  /* Lightbox xem ảnh lớn: { list: 'photo' | 'model', index: number } */
-  const [viewer, setViewer] = useState(null);
-  /* Photo Booth mở trực tiếp tại trang /gallery */
-  const [booth, setBooth] = useState({ open: false, mode: "camera", seq: 0 });
-  /* Danh sách buổi sự kiện để nếu user muốn vừa lưu Gallery vừa chia sẻ vào sự kiện trong Booth vẫn có đủ */
-  const [events, setEvents] = useState([]);
+  const [viewIdx, setViewIdx] = useState(-1);
+  const fileRef = useRef(null);
 
-  /* Cấu hình Gemini AI & Prompt (chỉ dành cho Quản trị viên, đồng bộ trực tiếp lên Odoo) */
-  const [cfgOpen, setCfgOpen] = useState(false);
-  const [aiStatus, setAiStatus] = useState(null); /* { hasKey, maskedKey, model, prompt } */
-  const [cfgKey, setCfgKey] = useState("");
-  const [cfgShowKey, setCfgShowKey] = useState(false);
-  const [cfgModel, setCfgModel] = useState("gemini-2.5-flash-image");
-  const [cfgPrompt, setCfgPrompt] = useState("");
-  const [cfgBusy, setCfgBusy] = useState(false);
-  const [cfgErr, setCfgErr] = useState("");
-  const [cfgOk, setCfgOk] = useState("");
-
-  const openBooth = useCallback(
-    (mode = "camera") => setBooth((b) => ({ open: true, mode, seq: b.seq + 1 })),
-    [],
-  );
-  const closeBooth = useCallback(() => setBooth((b) => (b.open ? { ...b, open: false } : b)), []);
-
-  const loadGallery = useCallback(() => {
+  const loadModels = useCallback(() => {
     if (!user) return Promise.resolve();
     setLoading(true);
     setLoadErr("");
     return jget("/api/gallery").then(
       (r) => {
-        setPhotos(Array.isArray(r.photos) ? r.photos : []);
-        setModels(Array.isArray(r.models) ? r.models : []);
+        setItems(Array.isArray(r.items) ? r.items : []);
         setLoading(false);
       },
       (er) => {
@@ -106,111 +75,60 @@ export default function PersonalGallery() {
 
   useEffect(() => {
     if (user) {
-      loadGallery();
-      jget("/api/su-kien").then(
-        (r) => setEvents(r.events || []),
-        () => {},
-      );
+      loadModels();
     } else {
-      setPhotos([]);
-      setModels([]);
+      setItems([]);
       setLoadErr("");
-      setJustCreated(null);
-      setAiStatus(null);
     }
-  }, [user, loadGallery]);
+  }, [user, loadModels]);
 
-  const openAiConfigModal = () => {
-    setCfgErr("");
-    setCfgOk("");
-    setCfgKey("");
-    setCfgOpen(true);
-    jget("/api/gallery/ai-config").then(
-      (r) => {
-        if (r && r.config) {
-          setAiStatus(r.config);
-          setCfgModel(r.config.model || "gemini-2.5-flash-image");
-          setCfgPrompt(r.config.prompt || "");
-        }
-      },
-      (er) => setCfgErr(er.message),
+  const handleFiles = async (rawFiles) => {
+    if (!user || upProg) return;
+    const files = Array.from(rawFiles || []).filter(
+      (f) => f && /^image\/(jpeg|png|webp)$/i.test(f.type),
     );
-  };
-
-  const handleTestAiConfig = async () => {
-    if (cfgBusy) return;
-    setCfgBusy(true);
-    setCfgErr("");
-    setCfgOk("");
-    try {
-      const r = await jpost("/api/gallery/ai-config/test", {
-        apiKey: cfgKey.trim(),
-        model: cfgModel.trim(),
-      });
-      setCfgOk(`Kết nối thành công tới model "${r.displayName || cfgModel}"!`);
-    } catch (er) {
-      setCfgErr(er.message);
-    } finally {
-      setCfgBusy(false);
-    }
-  };
-
-  const handleSaveAiConfig = async (e) => {
-    e.preventDefault();
-    if (cfgBusy) return;
-    if (!cfgPrompt.trim()) {
-      setCfgErr("Hãy nhập nội dung Prompt tạo ảnh AI Model.");
+    if (!files.length) {
+      say("Hãy chọn tệp ảnh định dạng JPG, PNG hoặc WebP.");
       return;
     }
-    setCfgBusy(true);
-    setCfgErr("");
-    setCfgOk("");
-    try {
-      const r = await jpost("/api/gallery/ai-config", {
-        apiKey: cfgKey.trim(),
-        model: cfgModel.trim() || "gemini-2.5-flash-image",
-        prompt: cfgPrompt.trim(),
-      });
-      if (r && r.config) {
-        setAiStatus(r.config);
-        setCfgKey("");
+    setUpProg({ done: 0, total: files.length });
+    let okCount = 0;
+    let lastErr = "";
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      try {
+        const fd = new FormData();
+        if (file.size > MAX_RAW_BYTES) {
+          const prep = await prepare(file, { maxEdge: 2560, thumbEdge: 400, quality: 0.9 });
+          fd.append("w", String(prep.w));
+          fd.append("h", String(prep.h));
+          fd.append("file", prep.photo, file.name.replace(/\.[^.]+$/, "") + ".jpg");
+        } else {
+          fd.append("file", file, file.name);
+        }
+        const r = await fpost("/api/gallery/model", fd);
+        if (r && r.item) {
+          okCount++;
+          setItems((prev) => [r.item, ...prev.filter((x) => x.id !== r.item.id)]);
+        }
+      } catch (er) {
+        lastErr = er.message;
+        if (er.status === 401) {
+          refreshAuth();
+          break;
+        }
       }
-      setCfgOpen(false);
-      say("Đã lưu cấu hình Gemini AI & Prompt lên Odoo!");
-    } catch (er) {
-      setCfgErr(er.message);
-    } finally {
-      setCfgBusy(false);
+      setUpProg({ done: i + 1, total: files.length });
     }
-  };
-
-  const switchTab = (nextTab) => {
-    setTab(nextTab);
-    if (typeof history !== "undefined") {
-      history.replaceState(null, "", nextTab === "model" ? "#model" : location.pathname);
-    }
-  };
-
-  const handleGenerateModel = async (photo) => {
-    if (!photo || generating[photo.id]) return;
-    setGenerating((g) => ({ ...g, [photo.id]: true }));
-    say("Đang tạo ảnh AI Model theo Prompt trên Odoo…");
-    try {
-      const r = await jpost(`/api/gallery/${encodeURIComponent(photo.id)}/model`, {});
-      if (r && r.item) {
-        setModels((prev) => [r.item, ...prev.filter((x) => x.id !== r.item.id)]);
-        setJustCreated(r.item);
-        say("Đã tạo xong ảnh AI Model!");
-      }
-    } catch (er) {
-      say(er.message);
-      if (er.status === 401) refreshAuth();
-    } finally {
-      setGenerating((g) => {
-        const next = { ...g };
-        delete next[photo.id];
-        return next;
-      });
+    setUpProg(null);
+    if (fileRef.current) fileRef.current.value = "";
+    if (okCount > 0) {
+      say(
+        `Đã lưu ${okCount} ảnh Model vào kho cá nhân` +
+          (lastErr ? ` (có lỗi: ${lastErr})` : "!"),
+      );
+    } else if (lastErr) {
+      say(lastErr);
     }
   };
 
@@ -219,12 +137,10 @@ export default function PersonalGallery() {
     setDeleting(true);
     try {
       await jdel(`/api/gallery/${encodeURIComponent(confirmDel.id)}`);
-      setPhotos((prev) => prev.filter((x) => x.id !== confirmDel.id));
-      setModels((prev) => prev.filter((x) => x.id !== confirmDel.id));
-      if (justCreated && justCreated.id === confirmDel.id) setJustCreated(null);
-      setViewer(null);
+      setItems((prev) => prev.filter((x) => x.id !== confirmDel.id));
+      setViewIdx(-1);
       setConfirmDel(null);
-      say("Đã xoá ảnh khỏi Gallery cá nhân.");
+      say("Đã xoá ảnh Model khỏi kho cá nhân.");
     } catch (er) {
       say(er.message);
       if (er.status === 401) refreshAuth();
@@ -233,23 +149,20 @@ export default function PersonalGallery() {
     }
   };
 
-  const activeList = viewer ? (viewer.list === "model" ? models : photos) : [];
-  const activeItem = viewer && activeList[viewer.index] ? activeList[viewer.index] : null;
+  const activeItem = viewIdx >= 0 && items[viewIdx] ? items[viewIdx] : null;
 
   useEffect(() => {
     if (!activeItem) return undefined;
     const onKey = (e) => {
-      if (e.key === "Escape") setViewer(null);
+      if (e.key === "Escape") setViewIdx(-1);
       else if (e.key === "ArrowLeft")
-        setViewer((v) =>
-          v ? { ...v, index: (v.index - 1 + activeList.length) % activeList.length } : null,
-        );
+        setViewIdx((idx) => (idx - 1 + items.length) % items.length);
       else if (e.key === "ArrowRight")
-        setViewer((v) => (v ? { ...v, index: (v.index + 1) % activeList.length } : null));
+        setViewIdx((idx) => (idx + 1) % items.length);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [activeItem, activeList.length]);
+  }, [activeItem, items.length]);
 
   return (
     <>
@@ -269,59 +182,47 @@ export default function PersonalGallery() {
           <div className="pg-hero-copy">
             <p className="eyebrow">{BRAND.name} · Không gian cá nhân</p>
             <h1>
-              Gallery cá nhân &amp; <span>AI Model</span>
+              Kho lưu trữ <span>Model</span> cá nhân
             </h1>
             <p className="pg-lead">
-              Lưu giữ riêng những khung hình bạn chụp từ Photo Booth và biến ảnh chân dung thành
-              hình <b>Model Studio</b> chỉ với một chạm từ Prompt thiết lập sẵn trên Odoo.
+              Nơi lưu trữ riêng các hình ảnh Model do chính bạn tạo ra, đồng bộ trực tiếp với tài
+              khoản Odoo của bạn.
             </p>
           </div>
           {user ? (
             <div className="pg-hero-side">
               <div className="hero-metrics" style={{ marginTop: 0 }}>
                 <div className="hm-item">
-                  <span className="hm-num">{photos.length}</span>
-                  <span className="hm-label">Ảnh đã chụp</span>
-                </div>
-                <div className="hm-sep" aria-hidden="true" />
-                <div className="hm-item">
-                  <span className="hm-num">{models.length}</span>
-                  <span className="hm-label">Model AI</span>
+                  <span className="hm-num">{items.length}</span>
+                  <span className="hm-label">Ảnh Model đã lưu</span>
                 </div>
               </div>
               <div className="pg-hero-acts">
                 <button
                   type="button"
                   className="btn btn-primary"
-                  onClick={() => openBooth("camera")}
+                  disabled={!!upProg}
+                  onClick={() => fileRef.current?.click()}
                 >
-                  <Icon name="camera" size={17} />
-                  Chụp ảnh mới
+                  <Icon name="upload" size={17} />
+                  {upProg
+                    ? `Đang tải lên (${upProg.done}/${upProg.total})…`
+                    : "Tải ảnh Model lên"}
                 </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost-light"
-                  onClick={() => openBooth("file")}
-                >
-                  <Icon name="upload" size={16} />
-                  Chọn ảnh từ máy
-                </button>
-                {admin ? (
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    style={{ borderRadius: 999 }}
-                    onClick={openAiConfigModal}
-                  >
-                    <Icon name="sparkle" size={16} />
-                    Cấu hình Gemini &amp; Prompt
-                  </button>
-                ) : null}
               </div>
             </div>
           ) : null}
         </div>
       </section>
+
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        multiple
+        hidden
+        onChange={(e) => handleFiles(e.target.files)}
+      />
 
       <main className="pg-main">
         <div className="wrap">
@@ -344,334 +245,171 @@ export default function PersonalGallery() {
                   <Icon name="lock" size={22} />
                 </span>
                 <div>
-                  <h2>Đăng nhập để mở Gallery</h2>
+                  <h2>Đăng nhập để mở Kho Model</h2>
                 </div>
               </div>
               <p className="pg-auth-sub">
-                Gallery cá nhân được bảo mật riêng cho từng tài khoản Odoo của {BRAND.name}. Chỉ
-                mình bạn mới xem, chụp lưu và tạo ảnh AI Model trong kho này.
+                Kho ảnh Model cá nhân gắn riêng với từng tài khoản Odoo của {BRAND.name}. Đăng nhập
+                để xem và lưu trữ các hình ảnh Model của bạn.
               </p>
               <LoginForm onDone={(u) => say("Xin chào, " + u.name)} />
             </div>
           ) : (
-            <div className="studio card pg-board">
-              <div className="studio-tabs" role="tablist" aria-label="Danh mục Gallery cá nhân">
-                <button
-                  type="button"
-                  role="tab"
-                  id="pg-tab-photo"
-                  aria-selected={tab === "photo"}
-                  aria-controls="pg-pane-photo"
-                  className={tab === "photo" ? "on" : undefined}
-                  onClick={() => switchTab("photo")}
-                >
-                  <span className="studio-n">1</span>
-                  <Icon name="camera" size={19} />
-                  <span>
-                    <b>
-                      Ảnh đã chụp <span className="pg-tab-count">{photos.length}</span>
-                    </b>
-                    <small>Ảnh cá nhân lưu từ Photo Booth · Bấm Tạo Model dưới từng ảnh</small>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  id="pg-tab-model"
-                  aria-selected={tab === "model"}
-                  aria-controls="pg-pane-model"
-                  className={tab === "model" ? "on" : undefined}
-                  onClick={() => switchTab("model")}
-                >
-                  <span className="studio-n">2</span>
+            <div
+              className={"pg-board" + (dragOver ? " is-dragover" : "")}
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (!dragOver) setDragOver(true);
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget)) setDragOver(false);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOver(false);
+                if (e.dataTransfer?.files?.length) handleFiles(e.dataTransfer.files);
+              }}
+            >
+              <div className="pg-board-head">
+                <div className="pg-board-title">
                   <Icon name="sparkle" size={19} />
-                  <span>
-                    <b>
-                      Model <span className="pg-tab-count">{models.length}</span>
-                    </b>
-                    <small>Hình AI được tạo tự động từ Prompt cấu hình trên Odoo</small>
-                  </span>
-                </button>
+                  <span>Bộ sưu tập Model của {user.name}</span>
+                  <span className="pg-count-pill">{items.length}</span>
+                </div>
+                <span className="pg-board-hint">
+                  Hỗ trợ kéo thả ảnh JPG, PNG, WebP vào khung này để lưu nhanh
+                </span>
               </div>
 
               <div className="pg-pane">
+                {upProg ? (
+                  <div className="pg-upload-status" role="status">
+                    <div className="pg-upload-row">
+                      <span>
+                        Đang lưu ảnh Model lên đám mây &amp; Odoo ({upProg.done}/{upProg.total})…
+                      </span>
+                      <span>{Math.round((upProg.done / upProg.total) * 100)}%</span>
+                    </div>
+                    <div className="bar">
+                      <i style={{ width: `${Math.max(8, Math.round((upProg.done / upProg.total) * 100))}%` }} />
+                    </div>
+                  </div>
+                ) : null}
+
                 {loadErr ? (
                   <div className="empty sm">
                     <p>{loadErr}</p>
-                    <button type="button" className="btn btn-outline btn-sm" onClick={loadGallery}>
+                    <button type="button" className="btn btn-outline btn-sm" onClick={loadModels}>
                       Thử lại
                     </button>
                   </div>
-                ) : null}
-
-                {justCreated && tab === "photo" ? (
-                  <div className="pg-just-banner" role="status">
-                    <div className="pg-just-info">
-                      <img src={justCreated.thumb} alt="Ảnh Model vừa tạo" />
-                      <div>
-                        <b>Ảnh AI Model mới của bạn đã sẵn sàng!</b>
-                        <div style={{ fontSize: "13px", color: "var(--ink-2)" }}>
-                          Đã lưu tự động vào tab Model của bạn.
+                ) : loading && !items.length ? (
+                  <div className="pg-grid" aria-busy="true">
+                    {[0, 1, 2, 3].map((i) => (
+                      <div key={i} className="pg-card">
+                        <div className="sk pg-sk-thumb" />
+                        <div className="pg-card-body">
+                          <span className="sk w60" />
+                          <span className="sk w80" />
                         </div>
                       </div>
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      onClick={() => {
-                        setJustCreated(null);
-                        switchTab("model");
-                      }}
-                    >
-                      <Icon name="sparkle" size={15} />
-                      Xem ở tab Model
-                    </button>
+                    ))}
                   </div>
-                ) : null}
-
-                {/* TAB 1: ẢNH ĐÃ CHỤP */}
-                <div
-                  role="tabpanel"
-                  id="pg-pane-photo"
-                  aria-labelledby="pg-tab-photo"
-                  hidden={tab !== "photo"}
-                >
-                  {loading && !photos.length ? (
-                    <div className="pg-grid" aria-busy="true">
-                      {[0, 1, 2, 3].map((i) => (
-                        <div key={i} className="pg-card">
-                          <div className="sk pg-sk-thumb" />
-                          <div className="pg-card-body">
-                            <span className="sk w60" />
-                            <span className="sk w80" />
+                ) : items.length ? (
+                  <div className="pg-grid">
+                    {items.map((m, idx) => (
+                      <article key={m.id} className="pg-card">
+                        <button
+                          type="button"
+                          className="pg-thumb-wrap"
+                          onClick={() => setViewIdx(idx)}
+                          aria-label="Xem phóng to ảnh Model"
+                        >
+                          <img
+                            className="pg-img"
+                            src={m.thumb}
+                            alt="Ảnh Model"
+                            loading={idx < 6 ? "eager" : "lazy"}
+                            decoding="async"
+                          />
+                          <span className="pg-badge">
+                            <Icon name="sparkle" size={12} />
+                            Model
+                          </span>
+                        </button>
+                        <div className="pg-card-body">
+                          <div className="pg-meta">
+                            <span>
+                              <Icon name="clock" size={13} />
+                              {m.created ? m.created.slice(0, 16) : "Vừa lưu"}
+                            </span>
                           </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : photos.length ? (
-                    <div className="pg-grid">
-                      {photos.map((p, idx) => {
-                        const isGen = !!generating[p.id];
-                        return (
-                          <article
-                            key={p.id}
-                            className={"pg-card" + (isGen ? " is-generating" : "")}
-                          >
+                          <div className="pg-actions">
                             <button
                               type="button"
-                              className="pg-thumb-wrap"
-                              onClick={() => setViewer({ list: "photo", index: idx })}
-                              aria-label="Phóng to ảnh đã chụp"
+                              className="btn btn-outline pg-btn-dl"
+                              onClick={() => downloadImage(m.src, `sgt-model-${m.id}.jpg`)}
                             >
-                              <img
-                                className="pg-img"
-                                src={p.thumb}
-                                alt="Ảnh cá nhân"
-                                loading={idx < 6 ? "eager" : "lazy"}
-                                decoding="async"
-                              />
-                              {isGen ? (
-                                <span className="pg-gen-overlay">
-                                  <i className="pg-spin" aria-hidden="true" />
-                                  <span>AI đang tạo Model…</span>
-                                </span>
-                              ) : null}
+                              <Icon name="download" size={15} />
+                              Tải về
                             </button>
-                            <div className="pg-card-body">
-                              <div className="pg-meta">
-                                <span>
-                                  <Icon name="clock" size={13} />
-                                  {p.created ? p.created.slice(0, 16) : "Vừa chụp"}
-                                </span>
-                              </div>
-                              <div className="pg-actions">
-                                <button
-                                  type="button"
-                                  className="btn pg-btn-model"
-                                  disabled={isGen}
-                                  onClick={() => handleGenerateModel(p)}
-                                >
-                                  <Icon name="sparkle" size={15} />
-                                  {isGen ? "Đang tạo…" : "Tạo Model"}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="pg-icon-act"
-                                  title="Tải ảnh về máy"
-                                  aria-label="Tải ảnh về máy"
-                                  onClick={() => downloadImage(p.src, `sgt-gallery-${p.id}.jpg`)}
-                                >
-                                  <Icon name="download" size={16} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="pg-icon-act del"
-                                  title="Xoá ảnh này"
-                                  aria-label="Xoá ảnh này"
-                                  disabled={isGen}
-                                  onClick={() => setConfirmDel(p)}
-                                >
-                                  <Icon name="trash" size={16} />
-                                </button>
-                              </div>
-                            </div>
-                          </article>
-                        );
-                      })}
-                    </div>
-                  ) : !loadErr ? (
-                    <div className="empty">
-                      <span className="empty-ic">
-                        <Icon name="camera" size={28} />
-                      </span>
-                      <h2>Chưa có ảnh nào trong Gallery cá nhân</h2>
-                      <p>
-                        Mở máy ảnh Photo Booth chụp một tấm hình và bấm <b>Lưu vào Gallery</b> để
-                        bắt đầu tạo ảnh AI Model của riêng bạn.
-                      </p>
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        onClick={() => openBooth("camera")}
-                      >
-                        <Icon name="camera" size={17} />
-                        Mở máy ảnh chụp ngay
-                      </button>
-                    </div>
-                  ) : null}
-                </div>
-
-                {/* TAB 2: AI MODEL */}
-                <div
-                  role="tabpanel"
-                  id="pg-pane-model"
-                  aria-labelledby="pg-tab-model"
-                  hidden={tab !== "model"}
-                >
-                  {loading && !models.length ? (
-                    <div className="pg-grid" aria-busy="true">
-                      {[0, 1, 2, 3].map((i) => (
-                        <div key={i} className="pg-card">
-                          <div className="sk pg-sk-thumb" />
-                          <div className="pg-card-body">
-                            <span className="sk w60" />
-                            <span className="sk w80" />
+                            <button
+                              type="button"
+                              className="pg-icon-act del"
+                              title="Xoá ảnh Model này"
+                              aria-label="Xoá ảnh Model này"
+                              onClick={() => setConfirmDel(m)}
+                            >
+                              <Icon name="trash" size={16} />
+                            </button>
                           </div>
                         </div>
-                      ))}
-                    </div>
-                  ) : models.length ? (
-                    <div className="pg-grid">
-                      {models.map((m, idx) => (
-                        <article key={m.id} className="pg-card">
-                          <button
-                            type="button"
-                            className="pg-thumb-wrap"
-                            onClick={() => setViewer({ list: "model", index: idx })}
-                            aria-label="Phóng to ảnh AI Model"
-                          >
-                            <img
-                              className="pg-img"
-                              src={m.thumb}
-                              alt="Ảnh AI Model"
-                              loading={idx < 6 ? "eager" : "lazy"}
-                              decoding="async"
-                            />
-                            <span className="pg-badge">
-                              <Icon name="sparkle" size={12} />
-                              AI Model
-                            </span>
-                            {m.sourceThumb ? (
-                              <span className="pg-src-pip" title="Ảnh chụp gốc">
-                                <img src={m.sourceThumb} alt="Ảnh gốc" loading="lazy" />
-                              </span>
-                            ) : null}
-                          </button>
-                          <div className="pg-card-body">
-                            <div className="pg-meta">
-                              <span>
-                                <Icon name="clock" size={13} />
-                                {m.created ? m.created.slice(0, 16) : "Vừa tạo"}
-                              </span>
-                            </div>
-                            <div className="pg-actions">
-                              <button
-                                type="button"
-                                className="btn btn-outline pg-btn-dl"
-                                onClick={() => downloadImage(m.src, `sgt-ai-model-${m.id}.png`)}
-                              >
-                                <Icon name="download" size={15} />
-                                Tải Model
-                              </button>
-                              <button
-                                type="button"
-                                className="pg-icon-act del"
-                                title="Xoá ảnh Model này"
-                                aria-label="Xoá ảnh Model này"
-                                onClick={() => setConfirmDel(m)}
-                              >
-                                <Icon name="trash" size={16} />
-                              </button>
-                            </div>
-                          </div>
-                        </article>
-                      ))}
-                    </div>
-                  ) : !loadErr ? (
-                    <div className="empty">
-                      <span className="empty-ic">
-                        <Icon name="sparkle" size={28} />
-                      </span>
-                      <h2>Chưa có ảnh AI Model nào</h2>
-                      <p>
-                        {photos.length
-                          ? "Chọn một tấm ảnh ở tab Ảnh đã chụp rồi bấm nút “✨ Tạo Model” ngay bên dưới ảnh để AI khởi tạo cho bạn."
-                          : "Hãy chụp một tấm ảnh vào Gallery trước, sau đó bấm nút “✨ Tạo Model” dưới ảnh."}
-                      </p>
-                      {photos.length ? (
-                        <button
-                          type="button"
-                          className="btn btn-primary"
-                          onClick={() => switchTab("photo")}
-                        >
-                          <Icon name="image" size={16} />
-                          Sang chọn ảnh để tạo Model
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn btn-primary"
-                          onClick={() => openBooth("camera")}
-                        >
-                          <Icon name="camera" size={17} />
-                          Chụp ảnh ngay
-                        </button>
-                      )}
-                    </div>
-                  ) : null}
-                </div>
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="empty">
+                    <span className="empty-ic">
+                      <Icon name="sparkle" size={28} />
+                    </span>
+                    <h2>Chưa có ảnh Model nào được lưu</h2>
+                    <p>
+                      Bấm nút <b>Tải ảnh Model lên</b> (hoặc kéo thả file ảnh vào đây) để lưu trữ
+                      các ảnh Model của bạn vào hệ thống Odoo.
+                    </p>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={!!upProg}
+                      onClick={() => fileRef.current?.click()}
+                    >
+                      <Icon name="upload" size={17} />
+                      Tải ảnh Model lên
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           )}
         </div>
       </main>
 
-      {/* Lightbox phóng to ảnh */}
+      {/* Lightbox xem ảnh Model phóng to */}
       {activeItem ? (
         <div
           className="pg-lb"
           role="dialog"
           aria-modal="true"
-          aria-label="Xem ảnh phóng to"
+          aria-label="Xem ảnh Model phóng to"
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setViewer(null);
+            if (e.target === e.currentTarget) setViewIdx(-1);
           }}
         >
           <div className="pg-lb-top">
             <div className="pg-lb-title">
-              <Icon name={activeItem.tab === "model" ? "sparkle" : "camera"} size={17} />
+              <Icon name="sparkle" size={17} />
               <span>
-                {activeItem.tab === "model" ? "Ảnh AI Model" : "Ảnh chụp cá nhân"}
+                Ảnh Model
                 {activeItem.created ? " · " + activeItem.created.slice(0, 16) : ""}
               </span>
             </div>
@@ -680,7 +418,7 @@ export default function PersonalGallery() {
               className="icon-btn"
               style={{ background: "rgba(255,255,255,0.16)", color: "#fff" }}
               aria-label="Đóng"
-              onClick={() => setViewer(null)}
+              onClick={() => setViewIdx(-1)}
             >
               <Icon name="x" size={19} />
             </button>
@@ -688,68 +426,36 @@ export default function PersonalGallery() {
           <div
             className="pg-lb-stage"
             onMouseDown={(e) => {
-              if (e.target === e.currentTarget) setViewer(null);
+              if (e.target === e.currentTarget) setViewIdx(-1);
             }}
           >
-            {activeList.length > 1 ? (
+            {items.length > 1 ? (
               <button
                 type="button"
                 className="pg-lb-nav prev"
                 aria-label="Ảnh trước"
-                onClick={() =>
-                  setViewer((v) => ({
-                    ...v,
-                    index: (v.index - 1 + activeList.length) % activeList.length,
-                  }))
-                }
+                onClick={() => setViewIdx((idx) => (idx - 1 + items.length) % items.length)}
               >
                 <Icon name="prev" size={22} />
               </button>
             ) : null}
             <img src={activeItem.src} alt="" />
-            {activeList.length > 1 ? (
+            {items.length > 1 ? (
               <button
                 type="button"
                 className="pg-lb-nav next"
                 aria-label="Ảnh tiếp theo"
-                onClick={() =>
-                  setViewer((v) => ({
-                    ...v,
-                    index: (v.index + 1) % activeList.length,
-                  }))
-                }
+                onClick={() => setViewIdx((idx) => (idx + 1) % items.length)}
               >
                 <Icon name="next" size={22} />
               </button>
             ) : null}
           </div>
           <div className="pg-lb-foot">
-            {activeItem.tab === "photo" ? (
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={!!generating[activeItem.id]}
-                onClick={() => {
-                  const target = activeItem;
-                  setViewer(null);
-                  handleGenerateModel(target);
-                }}
-              >
-                <Icon name="sparkle" size={16} />
-                {generating[activeItem.id] ? "Đang tạo Model…" : "Tạo Model từ ảnh này"}
-              </button>
-            ) : null}
             <button
               type="button"
               className="btn btn-ghost-light"
-              onClick={() =>
-                downloadImage(
-                  activeItem.src,
-                  activeItem.tab === "model"
-                    ? `sgt-ai-model-${activeItem.id}.png`
-                    : `sgt-gallery-${activeItem.id}.jpg`,
-                )
-              }
+              onClick={() => downloadImage(activeItem.src, `sgt-model-${activeItem.id}.jpg`)}
             >
               <Icon name="download" size={16} />
               Tải ảnh về
@@ -770,12 +476,8 @@ export default function PersonalGallery() {
       <Modal
         open={!!confirmDel}
         onClose={() => !deleting && setConfirmDel(null)}
-        title="Xoá ảnh khỏi Gallery?"
-        sub={
-          confirmDel && confirmDel.tab === "model"
-            ? "Ảnh AI Model này sẽ bị xoá vĩnh viễn khỏi Gallery cá nhân của bạn."
-            : "Tấm ảnh này sẽ bị xoá vĩnh viễn khỏi Gallery cá nhân của bạn."
-        }
+        title="Xoá ảnh Model này?"
+        sub="Ảnh Model này sẽ bị xoá vĩnh viễn khỏi kho lưu trữ cá nhân của bạn trên Odoo."
       >
         <div className="form-actions" style={{ justifyContent: "flex-end", marginTop: 12 }}>
           <button
@@ -798,109 +500,8 @@ export default function PersonalGallery() {
         </div>
       </Modal>
 
-      {/* Hộp Cấu hình Gemini AI & Prompt lưu trực tiếp lên Odoo (Chỉ Quản trị viên thấy) */}
-      <Modal
-        open={admin && cfgOpen}
-        onClose={() => !cfgBusy && setCfgOpen(false)}
-        title="Cấu hình Gemini AI & Prompt (Odoo)"
-        sub="Thông tin API Key, Model và Prompt bên dưới được mã hoá và lưu trực tiếp trên hệ thống Odoo (đồng bộ với Photo Album › Configuration)."
-      >
-        <form className="form" onSubmit={handleSaveAiConfig} noValidate>
-          <label className="fld">
-            Gemini API Key
-            <span className="pass">
-              <input
-                type={cfgShowKey ? "text" : "password"}
-                value={cfgKey}
-                onChange={(e) => setCfgKey(e.target.value)}
-                autoComplete="off"
-                spellCheck="false"
-                placeholder={
-                  aiStatus && aiStatus.hasKey
-                    ? `Đã lưu trên Odoo (${aiStatus.maskedKey}) — bỏ trống nếu giữ nguyên`
-                    : "AIzaSy..."
-                }
-              />
-              <button
-                type="button"
-                className="link-btn"
-                onClick={() => setCfgShowKey((s) => !s)}
-                aria-pressed={cfgShowKey}
-              >
-                {cfgShowKey ? "Ẩn" : "Hiện"}
-              </button>
-            </span>
-            <small className="pg-cfg-hint">
-              Lấy khoá tại Google AI Studio (aistudio.google.com).
-            </small>
-          </label>
-          <label className="fld">
-            Gemini Image Model
-            <input
-              type="text"
-              value={cfgModel}
-              onChange={(e) => setCfgModel(e.target.value)}
-              placeholder="gemini-2.5-flash-image"
-            />
-          </label>
-          <label className="fld">
-            Prompt tạo ảnh AI Model (áp dụng khi bấm “Tạo Model”)
-            <textarea
-              rows={5}
-              value={cfgPrompt}
-              onChange={(e) => setCfgPrompt(e.target.value)}
-              placeholder="Nhập câu lệnh Prompt biến ảnh chụp của thành viên thành ảnh Model..."
-            />
-          </label>
-          {cfgOk ? <p className="pg-cfg-ok">{cfgOk}</p> : null}
-          {cfgErr ? (
-            <p className="form-err" role="alert">
-              {cfgErr}
-            </p>
-          ) : null}
-          <div className="form-actions" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
-            <button
-              type="button"
-              className="btn btn-outline"
-              disabled={cfgBusy}
-              onClick={handleTestAiConfig}
-            >
-              Kiểm tra kết nối
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={cfgBusy}>
-              <Icon name="check" size={16} />
-              {cfgBusy ? "Đang lưu…" : "Lưu lên Odoo"}
-            </button>
-          </div>
-        </form>
-      </Modal>
-
-      <Footer
-        say={say}
-        photos={[...models, ...photos].map((x) => x.thumb).slice(0, 4)}
-      />
-      {user ? <CameraFab onClick={() => openBooth("camera")} /> : null}
-
-      {booth.open ? (
-        <Suspense fallback={null}>
-          <Booth
-            open={booth.open}
-            mode={booth.mode}
-            seq={booth.seq}
-            title=""
-            onClose={closeBooth}
-            say={say}
-            events={events}
-            onPersonalSaved={(item) => {
-              setPhotos((prev) => [item, ...prev.filter((x) => x.id !== item.id)]);
-              switchTab("photo");
-            }}
-          />
-        </Suspense>
-      ) : null}
-
+      <Footer say={say} photos={items.map((x) => x.thumb).slice(0, 4)} />
       <Toast st={toast} />
     </>
   );
 }
-

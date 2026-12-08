@@ -416,9 +416,7 @@ html.no-scroll {
   max-width: 100%;
   padding: 8px 16px;
   border-radius: 99px;
-  background: rgba(0, 0, 0, 0.38);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  background: rgba(10, 13, 18, 0.72);
   font: 700 13px var(--font);
   white-space: nowrap;
   overflow: hidden;
@@ -544,7 +542,7 @@ html.no-scroll {
   display: none;
 }
 
-/* TikTok Bottom Sheet Panel: trượt từ đáy màn hình, nâng cao thoáng đãng */
+/* TikTok Bottom Sheet Panel: gọn gàng ở đáy màn hình để không che mặt khi thử filter */
 #booth .bx-panel {
   position: fixed;
   inset-inline: 0;
@@ -557,32 +555,29 @@ html.no-scroll {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 12px 16px calc(18px + env(safe-area-inset-bottom, 0px));
-  border-radius: 28px 28px 0 0;
-  background: rgba(14, 18, 24, 0.94);
-  border-top: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 -12px 48px rgba(0, 0, 0, 0.7);
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
-  backdrop-filter: blur(28px) saturate(180%);
-  max-height: 58vh;
+  gap: 6px;
+  padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-radius: 24px 24px 0 0;
+  background: rgba(14, 18, 24, 0.96);
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.65);
+  max-height: min(38vh, 290px);
   overflow-y: auto;
   overflow-x: hidden;
-  animation: bxSheetUp 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
+  animation: bxSheetUp 0.22s cubic-bezier(0.2, 0.9, 0.3, 1);
 }
 #booth .bx-panel:has(.bx-filters:not([hidden])) {
-  max-height: 60vh;
-  min-height: 380px;
+  max-height: min(36vh, 275px);
+  overflow-y: hidden;
 }
 @media (max-width: 768px) {
   #booth .bx-panel {
-    max-height: calc(64dvh - env(safe-area-inset-bottom, 0px));
-    border-radius: 26px 26px 0 0;
-    padding: 12px 14px calc(18px + env(safe-area-inset-bottom, 0px));
+    max-height: min(40dvh, 295px);
+    border-radius: 22px 22px 0 0;
+    padding: 9px 12px calc(12px + env(safe-area-inset-bottom, 0px));
   }
   #booth .bx-panel:has(.bx-filters:not([hidden])) {
-    max-height: calc(64dvh - env(safe-area-inset-bottom, 0px));
-    min-height: 360px;
+    max-height: min(38dvh, 280px);
   }
 }
 @keyframes bxSheetUp {
@@ -639,11 +634,19 @@ html.no-scroll {
   color: var(--red);
 }
 #booth .bx-mode {
-  display: flex;
-  gap: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  margin-inline: auto;
+  gap: 6px;
   pointer-events: auto;
 }
 #booth .bx-mode button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 86px;
   height: 32px;
   padding: 0 18px;
   border: 0;
@@ -668,7 +671,9 @@ html.no-scroll {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
+  justify-items: center;
   width: 100%;
+  margin-inline: auto;
 }
 #booth .bx-gal {
   justify-self: center;
@@ -688,9 +693,7 @@ html.no-scroll {
   height: 46px;
   border-radius: 12px;
   border: 2px solid rgba(255, 255, 255, 0.9);
-  background: rgba(255, 255, 255, 0.14);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  background: rgba(18, 23, 30, 0.72);
 }
 #booth .bx-gal small {
   font: 700 10px var(--font);
@@ -715,9 +718,7 @@ html.no-scroll {
   height: 46px;
   border-radius: 12px;
   border: 2px solid rgba(255, 255, 255, 0.9);
-  background: rgba(255, 255, 255, 0.14);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  background: rgba(18, 23, 30, 0.72);
   transition:
     transform 0.2s var(--spring, ease),
     border-color 0.2s,
@@ -1344,6 +1345,7 @@ html.no-scroll {
     gap: 4px;
   }
   #booth .bx-mode button {
+    min-width: 68px;
     height: 26px;
     padding: 0 12px;
     font-size: 11px;
@@ -1482,23 +1484,25 @@ html.no-scroll {
   color: #fff;
 }
 
-/* Lưới dọc TikTok Vertical Grid (4 cột mobile, 5 cột desktop) */
+/* Lưới dọc TikTok Vertical Grid (gọn nhẹ 2 hàng hiển thị, cuộn mượt bên trong) */
 #booth .bx-fx-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 14px 6px;
+  gap: 10px 6px;
   width: 100%;
-  padding: 6px 2px 24px;
+  flex: 1;
+  min-height: 0;
+  max-height: min(22vh, 175px);
+  padding: 4px 2px 10px;
   overflow-y: auto;
   overflow-x: hidden;
-  max-height: calc(58vh - 90px);
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
 }
 @media (min-width: 480px) {
   #booth .bx-fx-grid {
-    grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
-    gap: 16px 10px;
+    grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+    gap: 10px 8px;
   }
 }
 

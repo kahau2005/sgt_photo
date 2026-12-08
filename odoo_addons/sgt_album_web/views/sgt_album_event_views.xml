@@ -173,7 +173,7 @@
         <field name="name">Photos &amp; Videos</field>
         <field name="res_model">sgt.album.event</field>
         <field name="view_mode">list</field>
-        <field name="domain">[('slug', 'not in', ('sgt-ar-filters-store', 'sgt-reels-feed-store', 'sgt-personal-gallery-store', 'sgt-ai-config-store'))]</field>
+        <field name="domain">[('slug', 'not in', ('sgt-ar-filters-store', 'sgt-reels-feed-store', 'sgt-personal-gallery-store'))]</field>
         <field name="view_id" ref="sgt_album_event_view_list_gallery"/>
         <field name="search_view_id" ref="sgt_album_event_view_search"/>
         <field name="help" type="html">
@@ -186,7 +186,7 @@
         <field name="name">Event Visits</field>
         <field name="res_model">sgt.album.event</field>
         <field name="view_mode">kanban,list,form</field>
-        <field name="domain">[('slug', 'not in', ('sgt-ar-filters-store', 'sgt-reels-feed-store', 'sgt-personal-gallery-store', 'sgt-ai-config-store'))]</field>
+        <field name="domain">[('slug', 'not in', ('sgt-ar-filters-store', 'sgt-reels-feed-store', 'sgt-personal-gallery-store'))]</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Create your first event visit</p>
             <p>Each visit has a date and time, halls and a poster, and may cover several events. Its photos and videos appear in the web album.</p>
@@ -322,17 +322,17 @@
     <menuitem id="menu_sgt_album_reel" name="Reels Feed" parent="menu_sgt_album_web_root"
               action="action_sgt_album_reel" sequence="22"/>
 
-    <!-- Views cho Gallery Cá Nhân & AI Model (stored as sgt.album.event.item under sgt-personal-gallery-store) -->
+    <!-- Views cho Kho Lưu Trữ Ảnh Model Cá Nhân (stored as sgt.album.event.item under sgt-personal-gallery-store) -->
     <record id="sgt_album_personal_gallery_view_list" model="ir.ui.view">
         <field name="name">sgt.album.personal.gallery.list</field>
         <field name="model">sgt.album.event.item</field>
         <field name="priority">99</field>
         <field name="arch" type="xml">
-            <list string="Personal Galleries &amp; AI Models" create="0">
-                <field name="name" string="Loại &amp; Chủ sở hữu"/>
-                <field name="organizer" string="Mã phân loại (User:Tab)"/>
-                <field name="poster_url" widget="url" string="Cloudinary URL" optional="show"/>
-                <field name="create_date" string="Thời gian tạo" optional="show"/>
+            <list string="Personal Model Galleries">
+                <field name="name" string="Tên Model &amp; Chủ sở hữu"/>
+                <field name="organizer" string="Mã chủ sở hữu" readonly="1"/>
+                <field name="poster_url" widget="url" string="Link ảnh Cloudinary" optional="show"/>
+                <field name="create_date" string="Ngày lưu" optional="show"/>
             </list>
         </field>
     </record>
@@ -342,26 +342,24 @@
         <field name="model">sgt.album.event.item</field>
         <field name="priority">99</field>
         <field name="arch" type="xml">
-            <form string="Personal Gallery Item" create="0">
+            <form string="Personal Model">
                 <sheet>
+                    <field name="event_id" invisible="1"/>
                     <div class="oe_title">
-                        <h1><field name="name" readonly="1"/></h1>
+                        <label for="name" string="Tên / Ghi chú ảnh Model"/>
+                        <h1><field name="name" placeholder="✨ [Model] Tên của bạn"/></h1>
                     </div>
                     <group>
                         <group>
-                            <field name="organizer" string="Mã User &amp; Tab" readonly="1"/>
-                            <field name="poster_url" widget="url" string="Cloudinary URL" readonly="1"/>
-                            <field name="create_date" string="Ngày tạo" readonly="1"/>
+                            <field name="organizer" string="Mã chủ sở hữu" readonly="1"/>
+                            <field name="poster_url" widget="url" string="Link ảnh Cloudinary" readonly="1" invisible="not poster_url"/>
+                            <field name="create_date" string="Ngày lưu" readonly="1" invisible="not id"/>
                         </group>
                         <group>
-                            <field name="poster_preview" string="Xem trước ảnh" readonly="1"/>
+                            <field name="poster" widget="image" string="Tải ảnh Model lên" invisible="poster_url" required="not poster_url"/>
+                            <field name="poster_preview" string="Xem trước ảnh Model" readonly="1" invisible="not poster_url"/>
                         </group>
                     </group>
-                    <notebook>
-                        <page string="Metadata &amp; AI Prompt (JSON)" name="meta">
-                            <field name="description" readonly="1"/>
-                        </page>
-                    </notebook>
                 </sheet>
             </form>
         </field>
@@ -372,13 +370,13 @@
         <field name="res_model">sgt.album.event.item</field>
         <field name="view_mode">list,form</field>
         <field name="domain">[('event_id.slug', '=', 'sgt-personal-gallery-store')]</field>
-        <field name="context">{'active_test': False}</field>
+        <field name="context">{'active_test': False, 'personal_gallery_mode': True}</field>
         <field name="view_ids" eval="[(5, 0, 0),
             (0, 0, {'view_mode': 'list', 'view_id': ref('sgt_album_personal_gallery_view_list')}),
             (0, 0, {'view_mode': 'form', 'view_id': ref('sgt_album_personal_gallery_view_form')})]"/>
         <field name="help" type="html">
-            <p class="o_view_nocontent_smiling_face">Chưa có ảnh nào trong Gallery cá nhân</p>
-            <p>Ảnh người dùng chụp và tạo AI Model tại trang <b>/gallery</b> sẽ được lưu tại đây.</p>
+            <p class="o_view_nocontent_smiling_face">Chưa có ảnh Model nào trong Gallery cá nhân</p>
+            <p>Các ảnh Model do người dùng tải lên tại trang <b>/gallery</b> (hoặc bấm <b>New</b> tải lên tại đây) được lưu trữ riêng tư cho từng tài khoản.</p>
         </field>
     </record>
 </odoo>

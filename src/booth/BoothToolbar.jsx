@@ -16,6 +16,7 @@ export default function BoothToolbar({
   setMore,
   busy,
   video,
+  children,
 }) {
   const rail = (key, icon, label, onClick, o = {}) => (
     <button
@@ -108,83 +109,92 @@ export default function BoothToolbar({
         })}
       </div>
 
-      <div className="bx-mode" role="tablist" aria-label="Chế độ">
-        <button
-          type="button"
-          role="tab"
-          className={video ? undefined : "on"}
-          aria-selected={!video}
-          disabled={busy}
-          onClick={() => eng.setMode("photo")}
-        >
-          Ảnh
-        </button>
-        <button
-          type="button"
-          role="tab"
-          className={video ? "on" : undefined}
-          aria-selected={video}
-          disabled={busy}
-          onClick={() => eng.setMode("video")}
-        >
-          Video
-        </button>
-      </div>
-      <div className="bx-row">
-        <button
-          className="bx-gal"
-          type="button"
-          aria-label="Chọn ảnh từ thư viện"
-          title="Chọn ảnh từ máy"
-          disabled={u.rec}
-          onClick={eng.fileBtn}
-        >
-          <span>
-            <Icon name="image" size={22} />
-          </span>
-          <small>Thư viện</small>
-        </button>
-        <button
-          className={cls("bx-shut", video && "vid", u.rec && "recording", u.cd > 0 && "counting")}
-          type="button"
-          onClick={eng.shutter}
-          aria-label={
-            u.cd > 0 ? "Huỷ hẹn giờ" : u.rec ? "Dừng quay" : video ? "Bắt đầu quay" : "Chụp"
-          }
-        >
-          <i />
-        </button>
-        <button
-          className={cls(
-            "bx-fx-btn",
-            (effectActive || filterActive) && "active",
-            (panel === "filter" || panel === "effect") && "open",
-          )}
-          type="button"
-          aria-label="Hiệu ứng AR & Filter"
-          title="Hiệu ứng"
-          disabled={u.rec}
-          onClick={() => openFilterPanel("ar")}
-        >
-          <span className="bx-fx-thumb">
-            {u.effect === "saigontrade" ? (
-              <span className="bx-fx-badge sgt">SGT</span>
-            ) : u.effect === "natural" ? (
-              <span className="bx-fx-badge natural">
-                <Icon name="leaf" size={18} />
-              </span>
-            ) : u.effect === "beauty" ? (
-              <span className="bx-fx-badge beauty">
-                <Icon name="sparkle" size={20} />
-              </span>
-            ) : curEffect && curEffect.isCustom ? (
-              <span className="bx-fx-badge custom">{curEffect.icon || "✨"}</span>
-            ) : (
-              <Icon name="sparkle" size={22} />
+      <div className="bx-bottom">
+        {children}
+
+        <div className="bx-mode" role="tablist" aria-label="Chế độ">
+          <button
+            type="button"
+            role="tab"
+            className={video ? undefined : "on"}
+            aria-selected={!video}
+            disabled={busy}
+            onClick={() => eng.setMode("photo")}
+          >
+            Ảnh
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className={video ? "on" : undefined}
+            aria-selected={video}
+            disabled={busy}
+            onClick={() => eng.setMode("video")}
+          >
+            Video
+          </button>
+        </div>
+        <div className="bx-row">
+          <button
+            className="bx-gal"
+            type="button"
+            aria-label="Chọn ảnh từ thư viện"
+            title="Chọn ảnh từ máy"
+            disabled={u.rec}
+            onClick={eng.fileBtn}
+          >
+            <span>
+              <Icon name="image" size={22} />
+            </span>
+            <small>Thư viện</small>
+          </button>
+          <button
+            className={cls("bx-shut", video && "vid", u.rec && "recording", u.cd > 0 && "counting")}
+            type="button"
+            onClick={eng.shutter}
+            aria-label={
+              u.cd > 0 ? "Huỷ hẹn giờ" : u.rec ? "Dừng quay" : video ? "Bắt đầu quay" : "Chụp"
+            }
+          >
+            <i />
+          </button>
+          <button
+            className={cls(
+              "bx-fx-btn",
+              (effectActive || filterActive) && "active",
+              (panel === "filter" || panel === "effect") && "open",
             )}
-          </span>
-          <small>Hiệu ứng</small>
-        </button>
+            type="button"
+            aria-label="Hiệu ứng AR & Filter"
+            title="Hiệu ứng"
+            disabled={u.rec}
+            onClick={() => openFilterPanel("ar")}
+          >
+            <span className="bx-fx-thumb">
+              {u.effect === "saigontrade" ? (
+                <span className="bx-fx-badge sgt">SGT</span>
+              ) : u.effect === "natural" ? (
+                <span className="bx-fx-badge natural">
+                  <Icon name="leaf" size={18} />
+                </span>
+              ) : u.effect === "beauty" ? (
+                <span className="bx-fx-badge beauty">
+                  <Icon name="sparkle" size={20} />
+                </span>
+              ) : curEffect && curEffect.isCustom ? (
+                <span className="bx-fx-badge custom">{curEffect.icon || "✨"}</span>
+              ) : (
+                <Icon name="sparkle" size={22} />
+              )}
+            </span>
+            <small>Hiệu ứng</small>
+          </button>
+        </div>
+
+        <div className="bx-priv">
+          <Icon name="lock" size={11} />
+          Ảnh chỉ bạn xem được, trừ khi bạn chia sẻ vào album
+        </div>
       </div>
     </>
   );

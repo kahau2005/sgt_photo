@@ -22,12 +22,10 @@ import { thumb } from "./thumbs.js";
 import { onFaceNote } from "./face.js";
 import { sfx } from "./sfx.js";
 import Icon from "../ui/Icon.jsx";
-import { LoginForm } from "../ui/Chrome.jsx";
-import { useAuth, refreshAuth } from "../lib/auth.js";
 import { useWheelScrollX } from "../lib/wheelScrollX.js";
 import { BRAND } from "../config.js";
 import { TABS, GROUPS, FRAMES, cls, mmss, today } from "./constants.js";
-import AlbumShare, { upload } from "./AlbumShare.jsx";
+import AlbumShare from "./AlbumShare.jsx";
 import BoothToolbar from "./BoothToolbar.jsx";
 import ResultPreview from "./ResultPreview.jsx";
 import FilterPanel from "./panels/FilterPanel.jsx";
@@ -49,9 +47,7 @@ export default function Booth({
   initialEventId = "",
   onShared,
   onPostReel,
-  onPersonalSaved,
 }) {
-  const { user } = useAuth();
   const engRef = useRef(null);
   if (!engRef.current) engRef.current = createBoothEngine();
   const eng = engRef.current;
@@ -79,8 +75,6 @@ export default function Booth({
     useState("lash"); /* mục mắt xem gần nhất (bấm "Chi tiết mắt" thì mở lại mục này) */
   const [shared, setShared] =
     useState(null); /* { url: kết quả đã chia sẻ, event } để không gửi trùng */
-  const [personalSaved, setPersonalSaved] = useState(null); /* { url, item } đã lưu vào Gallery cá nhân */
-  const [personalPct, setPersonalPct] = useState(-1);
   const [effectsList, setEffectsList] = useState(() => getAllEffects());
   const [dlProgress, setDlProgress] = useState(
     {},
@@ -149,9 +143,13 @@ export default function Booth({
   /* Chọn hiệu ứng theo chuẩn TikTok: nếu chưa tải về máy thì hiện vòng xoay tải gói sticker PNG từ Cloudinary rồi áp dụng */
   const handleSelectEffect = async (ef) => {
     if (!ef) return;
-    if (!ef.isCustom || isFilterDownloaded(ef.id)) {
-      await downloadFilterAssets(ef);
+    if (!ef.isCustom) {
       eng.setEffect(ef.id);
+      return;
+    }
+    if (isFilterDownloaded(ef.id)) {
+      eng.setEffect(ef.id);
+      downloadFilterAssets(ef);
       return;
     }
     if (dlProgress[ef.id] !== undefined) return;
@@ -356,73 +354,11 @@ export default function Booth({
     resVideo = u.resKind === "video",
     busy = u.rec || u.cd > 0;
   const isShared = shared && shared.url === u.resUrl;
-  const isPersonalSaved = personalSaved && personalSaved.url === u.resUrl;
-  const inGalleryPage =
-    typeof location !== "undefined" && /^\/gallery(\/|$)/.test(location.pathname);
-
-  const doSavePersonal = () => {
-    const r = eng.result();
-    if (!r || resVideo || personalPct >= 0) return;
-    const f = new FormData();
-    f.append("w", String(r.w));
-    f.append("h", String(r.h));
-    f.append("file", r.blob, r.name);
-    setPersonalPct(0);
-    upload("/api/gallery/photo", f, (p) =>
-      setPersonalPct(Math.min(99, Math.round(p * 100))),
-    ).then(
-      (d) => {
-        setPersonalPct(-1);
-        setPersonalSaved({ url: u.resUrl, item: d.item || null });
-        if (say) say("Đã lưu ảnh vào Gallery cá nhân!");
-        if (onPersonalSaved && d.item) onPersonalSaved(d.item);
-      },
-      (er) => {
-        setPersonalPct(-1);
-        if (say) say(er.message);
-        if (er.status === 401) {
-          refreshAuth();
-          setSheet("gallery");
-        }
-      },
-    );
-  };
-
-  const handleSavePersonal = () => {
-    if (isPersonalSaved || personalPct >= 0) return;
-    if (!user) {
-      setSheet("gallery");
-      return;
-    }
-    doSavePersonal();
-  };
   const hasBeautyLevel = Object.values(u.B || {}).some((v) => v > 0);
   const beautyActive = u.beautyOn && hasBeautyLevel;
   const filterActive = u.flt && u.flt !== "none" && u.fltA > 0;
   const effectActive = u.effect && u.effect !== "none";
   const curEffect = effectsList.find((e) => e.id === u.effect) || effectsList[0];
-
-  /* nút trên cột dọc bên phải (kiểu TikTok): biểu tượng + nhãn nhỏ, huy hiệu (vd 3s) nếu có */
-  const rail = (key, icon, label, onClick, o = {}) => (
-    <button
-      key={key}
-      type="button"
-      className={cls("bx-rb", o.on && "on", o.dimmed && "dimmed")}
-      onClick={onClick}
-      disabled={o.disabled}
-      hidden={o.hidden}
-      aria-label={o.aria || label}
-      aria-pressed={o.pressed}
-      aria-expanded={o.expanded}
-      title={o.aria || label}
-    >
-      <Icon name={icon} size={26} />
-      {o.badge ? <b>{o.badge}</b> : null}
-      {o.dot ? <span className="bx-dot" aria-hidden="true" /> : null}
-      <small>{label}</small>
-    </button>
-  );
-  const toggle = (k) => () => setPanel((p) => (p === k ? "" : k));
 
   return (
     <div
@@ -504,7 +440,21 @@ export default function Booth({
           )}
         </div>
 
-        <div className="bx-bottom">
+        <BoothToolbar
+          u={u}
+          eng={eng}
+          panel={panel}
+          setPanel={setPanel}
+          openFilterPanel={openFilterPanel}
+          beautyActive={beautyActive}
+          filterActive={filterActive}
+          effectActive={effectActive}
+          curEffect={curEffect}
+          more={more}
+          setMore={setMore}
+          busy={busy}
+          video={video}
+        >
           {/* bảng công cụ dạng TikTok Bottom Sheet (trượt từ đáy màn hình, không che mặt) */}
           <div className="bx-panel" hidden={!panel}>
             <div className="bx-sheet-bar">
@@ -614,28 +564,7 @@ export default function Booth({
             />
             <ZoomPanel panel={panel} u={u} eng={eng} />
           </div>
-
-          <div className="bx-priv">
-            <Icon name="lock" size={11} />
-            Ảnh chỉ bạn xem được, trừ khi bạn chia sẻ vào album
-          </div>
-        </div>
-
-        <BoothToolbar
-          u={u}
-          eng={eng}
-          panel={panel}
-          setPanel={setPanel}
-          openFilterPanel={openFilterPanel}
-          beautyActive={beautyActive}
-          filterActive={filterActive}
-          effectActive={effectActive}
-          curEffect={curEffect}
-          more={more}
-          setMore={setMore}
-          busy={busy}
-          video={video}
-        />
+        </BoothToolbar>
       </div>
 
       <div className={cls("bx-light", u.light && "on")} aria-hidden="true" />
@@ -650,12 +579,6 @@ export default function Booth({
         say={say}
         eng={eng}
         onPostReel={onPostReel}
-        hasEvents={sortedEvents.length > 0}
-        isPersonalSaved={isPersonalSaved}
-        inGalleryPage={inGalleryPage}
-        personalPct={personalPct}
-        onSavePersonal={handleSavePersonal}
-        onClose={onClose}
       />
 
       <input type="file" accept="image/*" hidden ref={pickRef} onChange={eng.onPick} />
@@ -667,50 +590,20 @@ export default function Booth({
             if (e.target === e.currentTarget) setSheet(false);
           }}
         >
-          {sheet === "gallery" ? (
-            <div className="bx-sheet" role="dialog" aria-modal="true" aria-labelledby="bxGalShT">
-              <div className="bx-sheet-hd">
-                <h3 id="bxGalShT">
-                  <Icon name="sparkle" size={18} />
-                  Lưu vào Gallery cá nhân
-                </h3>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label="Đóng"
-                  onClick={() => setSheet(false)}
-                >
-                  <Icon name="x" size={18} />
-                </button>
-              </div>
-              <p className="bx-sheet-sub">
-                Đăng nhập bằng tài khoản Odoo của {BRAND.name} để lưu ảnh này vào Gallery riêng của
-                bạn và tạo ảnh AI Model.
-              </p>
-              <LoginForm
-                onDone={(usr) => {
-                  setSheet(false);
-                  if (say) say("Xin chào, " + usr.name);
-                  doSavePersonal();
-                }}
-              />
-            </div>
-          ) : (
-            <AlbumShare
-              getResult={eng.result}
-              kind={u.resKind}
-              events={sortedEvents}
-              live={live}
-              defaultEvId={activeFrameEvent ? activeFrameEvent.id : ""}
-              say={say}
-              onClose={() => setSheet(false)}
-              onDone={(id, photo) => {
-                setShared({ url: u.resUrl, event: id, photo: photo || null });
-                setSheet(false);
-                if (onShared) onShared(id);
-              }}
-            />
-          )}
+          <AlbumShare
+            getResult={eng.result}
+            kind={u.resKind}
+            events={sortedEvents}
+            live={live}
+            defaultEvId={activeFrameEvent ? activeFrameEvent.id : ""}
+            say={say}
+            onClose={() => setSheet(false)}
+            onDone={(id, photo) => {
+              setShared({ url: u.resUrl, event: id, photo: photo || null });
+              setSheet(false);
+              if (onShared) onShared(id);
+            }}
+          />
         </div>
       ) : null}
     </div>

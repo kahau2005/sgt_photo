@@ -571,9 +571,9 @@ export function createBoothEngine() {
       F = S.faces;
     for (let i = 0; i < F.length; i++) F[i].cur = F[i].p;
     if (still && !S.src._stId) S.src._stId = ++stillId;
-    /* Giữ nguyên độ phân giải HD gốc của camera (tối đa 1280px khi preview) để vừa sắc nét vừa đạt 60 FPS mượt mà */
-    const maxPrevW = TOUCH ? 720 : 1280;
-    const targetW = Math.max(src.w, Math.round(need));
+    /* Giữ nguyên độ phân giải HD gốc của camera (tối đa 1280px khi preview, giống trang /filter) để không phải scale 2 lần mỗi frame */
+    const maxPrevW = 1280;
+    const targetW = preview ? src.w : Math.max(src.w, Math.round(need));
     const ow = Math.max(
         64,
         Math.min(src.w, preview ? maxPrevW : MAX_LONG, Math.round(targetW * (preview ? S.q : 1))),
@@ -613,12 +613,20 @@ export function createBoothEngine() {
   /* Vẽ ảnh nguồn vào vùng area (bo góc / tròn) theo mức thu phóng + dời ảnh hiện tại, kèm làm đẹp */
   function paintPhoto(c, src, area, round) {
     const pv = c === S.ctx;
+    const still = !!(src && src.el === S.src);
+    const fullBleed =
+      !round &&
+      !(area.r > 0) &&
+      area.x <= 0 &&
+      area.y <= 0 &&
+      area.w >= c.canvas.width &&
+      area.h >= c.canvas.height;
     c.save();
     if (round) {
       c.beginPath();
       c.arc(area.x + area.w / 2, area.y + area.h / 2, area.w / 2, 0, Math.PI * 2);
       c.clip();
-    } else {
+    } else if (!fullBleed) {
       roundRect(c, area.x, area.y, area.w, area.h, area.r || 0);
       c.clip();
     }
@@ -652,7 +660,7 @@ export function createBoothEngine() {
         t.height = th;
         t.getContext("2d").drawImage(src.el, rc.dx, rc.dy, rc.dw, rc.dh);
         c.imageSmoothingEnabled = true;
-        c.imageSmoothingQuality = "high";
+        c.imageSmoothingQuality = pv && !still ? "low" : "high";
         c.drawImage(t, area.x, area.y, area.w, area.h);
         c.fillStyle = "rgba(255,255,255,.18)";
         c.fillRect(area.x, area.y, area.w, area.h);
@@ -673,7 +681,7 @@ export function createBoothEngine() {
       const css = !usedGL && S.fltM && "filter" in c ? filterCss(S.flt, S.fltA / 100) : "";
       if (css && css !== "none") c.filter = css;
       c.imageSmoothingEnabled = true;
-      c.imageSmoothingQuality = "high";
+      c.imageSmoothingQuality = pv && !still ? "low" : "high";
       c.drawImage(s2.el, gx, gy, dw, dh);
       if (css && css !== "none") c.filter = "none";
       if (!usedGL && S.beautyOn) applyBeauty(S, c, s2, gx, gy, dw, dh, area);
@@ -1170,7 +1178,7 @@ export function createBoothEngine() {
   function attach(d) {
     const view = d.view;
     S.view = view;
-    S.ctx = view.getContext("2d");
+    S.ctx = view.getContext("2d", { alpha: false });
     S.vid = d.vid;
     S.flashEl = d.flash;
     S.pick = d.pick;

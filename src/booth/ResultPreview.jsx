@@ -9,12 +9,6 @@ export default function ResultPreview({
   say,
   eng,
   onPostReel,
-  hasEvents = true,
-  isPersonalSaved = false,
-  inGalleryPage = false,
-  personalPct = -1,
-  onSavePersonal,
-  onClose,
 }) {
   return (
     <div className={"bx-res" + (u.res ? " on" : "")}>
@@ -56,41 +50,12 @@ export default function ResultPreview({
               Đăng lên Reel
             </button>
           </>
-        ) : hasEvents ? (
-          <button className="btn btn-primary" type="button" onClick={() => setSheet("album")}>
+        ) : (
+          <button className="btn btn-primary" type="button" onClick={() => setSheet(true)}>
             <Icon name="folder" size={17} />
             Chia sẻ vào album
           </button>
-        ) : null}
-        {!resVideo ? (
-          isPersonalSaved ? (
-            inGalleryPage ? (
-              <button className="btn btn-primary" type="button" onClick={onClose}>
-                <Icon name="check" size={17} />
-                Đã lưu · Xem trong Gallery
-              </button>
-            ) : (
-              <a className="btn btn-light" href="/gallery">
-                <Icon name="sparkle" size={17} />
-                Đã lưu · Mở Gallery
-              </a>
-            )
-          ) : (
-            <button
-              className={hasEvents ? "btn btn-light" : "btn btn-primary"}
-              type="button"
-              disabled={personalPct >= 0}
-              onClick={onSavePersonal}
-            >
-              <Icon name="sparkle" size={17} />
-              {personalPct >= 99
-                ? "Đang lưu…"
-                : personalPct >= 0
-                  ? `Đang lưu ${personalPct}%`
-                  : "Lưu vào Gallery"}
-            </button>
-          )
-        ) : null}
+        )}
         <button className="btn btn-light" type="button" onClick={eng.save}>
           <Icon name="download" size={17} />
           {resVideo ? "Lưu video" : "Lưu ảnh"}

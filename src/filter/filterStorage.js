@@ -110,14 +110,24 @@ export const SAMPLE_FILTERS = [
 ];
 
 /** Đọc danh sách ID các bộ lọc đã được tải về máy này (chuẩn TikTok) */
+let downloadedSetCache = null;
+
 function getDownloadedSet() {
+  if (downloadedSetCache) return downloadedSetCache;
   try {
     const raw = localStorage.getItem(DOWNLOADED_KEY);
     const arr = raw ? JSON.parse(raw) : [];
-    return new Set(Array.isArray(arr) ? arr : []);
+    downloadedSetCache = new Set(Array.isArray(arr) ? arr : []);
   } catch (e) {
-    return new Set();
+    downloadedSetCache = new Set();
   }
+  return downloadedSetCache;
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => {
+    if (!e.key || e.key === DOWNLOADED_KEY) downloadedSetCache = null;
+  });
 }
 
 export function isFilterDownloaded(filterId) {

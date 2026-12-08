@@ -114,15 +114,31 @@ export function getCustomEffects() {
   }
 }
 
+let cachedEffects = null;
+let cachedEffectMap = null;
+
+export function invalidateEffectsCache() {
+  cachedEffects = null;
+  cachedEffectMap = null;
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("sgt_custom_filters_updated", invalidateEffectsCache);
+  window.addEventListener("storage", invalidateEffectsCache);
+}
+
 export function getAllEffects() {
-  return [...BUILTIN_EFFECTS, ...getCustomEffects()];
+  if (cachedEffects) return cachedEffects;
+  cachedEffects = [...BUILTIN_EFFECTS, ...getCustomEffects()];
+  cachedEffectMap = new Map(cachedEffects.map((e) => [e.id, e]));
+  return cachedEffects;
 }
 
 export const EFFECTS = getAllEffects();
 
 export const getEffect = (id) => {
-  const all = getAllEffects();
-  return all.find((e) => e.id === id) || BUILTIN_EFFECTS[0];
+  if (!cachedEffectMap) getAllEffects();
+  return cachedEffectMap.get(id) || BUILTIN_EFFECTS[0];
 };
 
 // Bộ đệm Sprite 256x256 cho huy hiệu Saigon Trade (vẽ 1 lần, dùng mãi mãi ở 60 FPS)

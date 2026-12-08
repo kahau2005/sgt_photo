@@ -9,14 +9,7 @@ import { createVideoPoster } from "./videoPoster.js";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import {
-  createHash,
-  randomUUID,
-  randomBytes,
-  scryptSync,
-  createCipheriv,
-  createDecipheriv,
-} from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 const TTL = 30 * 1000;
 const CLD_TTL = 60 * 1000;
@@ -96,8 +89,6 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
     loading = null;
   let cldCfg = null,
     cldCfgAt = 0;
-  let aiCfg = null,
-    aiCfgAt = 0;
 
   /** Lấy cấu hình Cloudinary từ Odoo (cache 60s) */
   async function getCloudinaryConfig(fresh = false) {
@@ -399,8 +390,7 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
         e.slug !== "sgt-ar-filters-store" &&
         e.slug !== "__sgt_ar_filters_store__" &&
         e.slug !== "sgt-reels-feed-store" &&
-        e.slug !== "sgt-personal-gallery-store" &&
-        e.slug !== "sgt-ai-config-store",
+        e.slug !== "sgt-personal-gallery-store",
     );
     const ids = events.map((e) => e.id);
     const itemFields = hasCloudinaryFields
@@ -1486,265 +1476,66 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
     return true;
   }
 
-  /* ---------- Gallery Cá Nhân & Tạo Ảnh AI Model (Google Gemini + Odoo Config) ---------- */
+  /* ---------- Kho Lưu Trữ Ảnh Model Cá Nhân (Odoo Personal Galleries) ---------- */
   const PERSONAL_STORE_SLUG = "sgt-personal-gallery-store";
-  const AI_CONFIG_STORE_SLUG = "sgt-ai-config-store";
-  const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash-image";
-  const DEFAULT_AI_PROMPT =
-    "Transform the person in this photo into a high-end professional fashion studio model portrait. " +
-    "Preserve the exact facial identity, facial features, expression, and likeness of the person. " +
-    "Dress them in a sleek, modern smart-casual editorial outfit with refined studio lighting, " +
-    "soft rim light, clean warm neutral backdrop, natural skin texture, crisp 85mm lens bokeh, photorealistic.";
 
-  /* Mã hoá AES-256-GCM cho API Key khi lưu trong store dự phòng trên Odoo (khi Odoo remote chưa restart Python) */
-  const secretKey = scryptSync(
-    String(process.env.ODOO_PASSWORD || process.env.ADMIN_KEY || "sgt_photo_key"),
-    "sgt_album_ai_salt_v1",
-    32,
-  );
-  function encSecret(plain) {
-    const s = String(plain || "").trim();
-    if (!s) return "";
-    const iv = randomBytes(12);
-    const cipher = createCipheriv("aes-256-gcm", secretKey, iv);
-    const enc = Buffer.concat([cipher.update(s, "utf8"), cipher.final()]);
-    const tag = cipher.getAuthTag();
-    return `enc1:${iv.toString("base64")}:${tag.toString("base64")}:${enc.toString("base64")}`;
-  }
-  function decSecret(val) {
-    const s = String(val || "").trim();
-    if (!s) return "";
-    if (!s.startsWith("enc1:")) return s;
-    try {
-      const [, ivB64, tagB64, dataB64] = s.split(":");
-      const decipher = createDecipheriv("aes-256-gcm", secretKey, Buffer.from(ivB64, "base64"));
-      decipher.setAuthTag(Buffer.from(tagB64, "base64"));
-      return Buffer.concat([
-        decipher.update(Buffer.from(dataB64, "base64")),
-        decipher.final(),
-      ]).toString("utf8");
-    } catch {
-      return "";
-    }
-  }
-
-  async function ensureHiddenStore(slugName, title, desc) {
+  async function ensurePersonalGalleryStore() {
     const rows = await odoo.call(
       "sgt.album.event",
       "search_read",
-      [[["slug", "=", slugName]]],
+      [[["slug", "=", PERSONAL_STORE_SLUG]]],
       {
-        fields: ["id", "name", "active", "description"],
+        fields: ["id", "active"],
         limit: 1,
         context: { active_test: false },
       },
     );
-    if (rows.length) return rows[0];
-    const id = await odoo.call(
+    if (rows.length) {
+      if (rows[0].active) {
+        await odoo.call("sgt.album.event", "write", [[rows[0].id], { active: false }], {
+          context: { active_test: false },
+        });
+      }
+      return rows[0].id;
+    }
+    return odoo.call(
       "sgt.album.event",
       "create",
       [
         {
-          name: title,
-          slug: slugName,
-          organizer: "Saigon Trade System",
-          description: desc,
+          name: "🔒 Kho Lưu Trữ Ảnh Model Cá Nhân (Personal Galleries)",
+          slug: PERSONAL_STORE_SLUG,
+          organizer: "Saigon Trade Personal Gallery",
+          description:
+            "Kho lưu trữ riêng các ảnh Model của từng thành viên trên trang /gallery.",
           date_start: new Date().toISOString().slice(0, 10),
           active: false,
         },
       ],
       { context: { active_test: false } },
     );
-    return { id, name: title, active: false, description: desc };
   }
 
-  async function readRawAiConfigFromOdoo() {
-    /* 1. Ưu tiên đọc từ method native sgt.album.config.get_ai_config (nếu Odoo đã nâng cấp addon Python mới) */
-    try {
-      const cfg = await odoo.call("sgt.album.config", "get_ai_config", []);
-      if (cfg && (cfg.api_key || cfg.prompt)) {
-        return {
-          api_key: String(cfg.api_key || "").trim(),
-          model: String(cfg.model || DEFAULT_GEMINI_MODEL).trim() || DEFAULT_GEMINI_MODEL,
-          prompt: String(cfg.prompt || DEFAULT_AI_PROMPT).trim() || DEFAULT_AI_PROMPT,
-        };
-      }
-    } catch {
-      /* Odoo remote chưa restart Python bản 19.0.2.6.0 -> đọc tiếp từ ir.config_parameter / store */
-    }
-
-    /* 2. Thử đọc trực tiếp từ ir.config_parameter của Odoo */
-    try {
-      const [k, m, p] = await Promise.all([
-        odoo.call("ir.config_parameter", "get_param", ["sgt_album_web.gemini_api_key"]),
-        odoo.call("ir.config_parameter", "get_param", ["sgt_album_web.gemini_model"]),
-        odoo.call("ir.config_parameter", "get_param", ["sgt_album_web.ai_model_prompt"]),
-      ]);
-      if (k || m || p) {
-        return {
-          api_key: String(k || "").trim(),
-          model: String(m || DEFAULT_GEMINI_MODEL).trim() || DEFAULT_GEMINI_MODEL,
-          prompt: String(p || DEFAULT_AI_PROMPT).trim() || DEFAULT_AI_PROMPT,
-        };
-      }
-    } catch {
-      /* Tài khoản kỹ thuật không có quyền ir.config_parameter trực tiếp */
-    }
-
-    /* 3. Đọc từ bản ghi cấu hình ẩn sgt-ai-config-store trên Odoo */
-    const row = await ensureHiddenStore(
-      AI_CONFIG_STORE_SLUG,
-      "⚙️ Cấu hình AI Model Studio (Gemini & Prompt)",
-      JSON.stringify({ keyEnc: "", model: DEFAULT_GEMINI_MODEL, prompt: DEFAULT_AI_PROMPT }),
-    );
-    let parsed = {};
-    try {
-      parsed = JSON.parse(row.description || "{}");
-    } catch {}
-    return {
-      api_key: decSecret(parsed.keyEnc || parsed.api_key || ""),
-      model: String(parsed.model || DEFAULT_GEMINI_MODEL).trim() || DEFAULT_GEMINI_MODEL,
-      prompt: String(parsed.prompt || DEFAULT_AI_PROMPT).trim() || DEFAULT_AI_PROMPT,
-    };
-  }
-
-  async function getAiConfig(fresh = false) {
-    if (!fresh && aiCfg && Date.now() - aiCfgAt < CLD_TTL) return aiCfg;
-    const cfg = await readRawAiConfigFromOdoo();
-    aiCfg = cfg;
-    aiCfgAt = Date.now();
-    return cfg;
-  }
-
-  async function getAiConfigForAdmin() {
-    const cfg = await getAiConfig(true);
-    const k = cfg.api_key || "";
-    const masked =
-      k.length > 10 ? `${k.slice(0, 6)}••••••••${k.slice(-4)}` : k ? "••••••••" : "";
-    return {
-      hasKey: !!k,
-      maskedKey: masked,
-      model: cfg.model || DEFAULT_GEMINI_MODEL,
-      prompt: cfg.prompt || DEFAULT_AI_PROMPT,
-    };
-  }
-
-  async function saveAiConfig({ apiKey, model, prompt }) {
-    const cur = await readRawAiConfigFromOdoo();
-    const nextKey =
-      apiKey !== undefined && String(apiKey).trim() !== ""
-        ? String(apiKey).trim()
-        : cur.api_key;
-    const nextModel = String(model || cur.model || DEFAULT_GEMINI_MODEL).trim() || DEFAULT_GEMINI_MODEL;
-    const nextPrompt = String(prompt || cur.prompt || DEFAULT_AI_PROMPT).trim() || DEFAULT_AI_PROMPT;
-
-    /* Đồng bộ vào tất cả tầng cấu hình trên Odoo để cả Web lẫn Odoo Settings đều khớp 100% */
-    let savedSomewhere = false;
-    try {
-      await odoo.call("sgt.album.config", "set_ai_config", [
-        { api_key: nextKey, model: nextModel, prompt: nextPrompt },
-      ]);
-      savedSomewhere = true;
-    } catch {}
-
-    try {
-      await Promise.all([
-        odoo.call("ir.config_parameter", "set_param", ["sgt_album_web.gemini_api_key", nextKey]),
-        odoo.call("ir.config_parameter", "set_param", ["sgt_album_web.gemini_model", nextModel]),
-        odoo.call("ir.config_parameter", "set_param", ["sgt_album_web.ai_model_prompt", nextPrompt]),
-      ]);
-      savedSomewhere = true;
-    } catch {}
-
-    const store = await ensureHiddenStore(
-      AI_CONFIG_STORE_SLUG,
-      "⚙️ Cấu hình AI Model Studio (Gemini & Prompt)",
-      "{}",
-    );
-    await odoo.call(
-      "sgt.album.event",
-      "write",
-      [
-        [store.id],
-        {
-          description: JSON.stringify(
-            {
-              keyEnc: encSecret(nextKey),
-              model: nextModel,
-              prompt: nextPrompt,
-              updatedAt: new Date().toISOString(),
-            },
-            null,
-            2,
-          ),
-          active: false,
-        },
-      ],
-      { context: { active_test: false } },
-    );
-    savedSomewhere = true;
-
-    if (!savedSomewhere) {
-      throw new Error("Không thể lưu cấu hình AI lên Odoo.");
-    }
-    aiCfg = { api_key: nextKey, model: nextModel, prompt: nextPrompt };
-    aiCfgAt = Date.now();
-    return getAiConfigForAdmin();
-  }
-
-  async function testAiConfig({ apiKey, model }) {
-    const cur = await readRawAiConfigFromOdoo();
-    const keyToTest =
-      apiKey !== undefined && String(apiKey).trim() !== ""
-        ? String(apiKey).trim()
-        : cur.api_key;
-    const modelToTest = String(model || cur.model || DEFAULT_GEMINI_MODEL).trim() || DEFAULT_GEMINI_MODEL;
-    if (!keyToTest) {
-      throw new Error("Hãy nhập Gemini API Key trước khi kiểm tra kết nối.");
-    }
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelToTest)}`;
-    const r = await fetch(url, {
-      headers: { "x-goog-api-key": keyToTest },
-      signal: AbortSignal.timeout(15000),
-    });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      const msg = (d.error && d.error.message) || `HTTP ${r.status}`;
-      throw new Error(`Kết nối Gemini AI thất bại: ${msg}`);
-    }
-    return {
-      ok: true,
-      displayName: d.displayName || d.name || modelToTest,
-    };
-  }
-
-  async function ensurePersonalGalleryStore() {
-    const row = await ensureHiddenStore(
-      PERSONAL_STORE_SLUG,
-      "🔒 Kho Gallery Cá Nhân & AI Model (Personal Galleries)",
-      "Kho lưu trữ riêng tư ảnh chụp cá nhân và ảnh AI Model của từng thành viên trên trang /gallery.",
-    );
-    return row.id;
-  }
-
-  function parsePersonalItem(it) {
+  function parsePersonalModel(it) {
     let meta = {};
     try {
       meta = JSON.parse(it.description || "{}");
     } catch {}
     const org = String(it.organizer || "");
-    const m = /^u_(\d+):(photo|model)$/.exec(org);
+    const m = /^u_(\d+)(?::|$)/.exec(org);
     const uid = Number(meta.uid) || (m ? Number(m[1]) : 0);
-    const tab = meta.tab === "model" || (m && m[2] === "model") ? "model" : "photo";
     const srcUrl = it.poster_url || "";
     const thumbUrl =
       it.poster_thumb_url ||
       (srcUrl ? cldTransform(srcUrl, "c_limit,w_800,h_800,f_auto,q_auto") : "");
+    const rawName = String(it.name || "")
+      .replace(/^✨\s*\[.*?\]\s*/, "")
+      .replace(/^📸\s*\[.*?\]\s*/, "")
+      .trim();
     return {
       id: String(it.id),
       uid,
-      tab,
-      sourceId: meta.sourceId ? String(meta.sourceId) : null,
+      title: String(meta.title || rawName || "").trim(),
       src: srcUrl,
       thumb: thumbUrl || srcUrl,
       w: Number(it.poster_width || meta.w) || null,
@@ -1753,7 +1544,7 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
     };
   }
 
-  async function listPersonalMedia(uid) {
+  async function listPersonalModels(uid) {
     const storeId = await ensurePersonalGalleryStore();
     const rows = await odoo.call(
       "sgt.album.event.item",
@@ -1780,44 +1571,44 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
         context: { active_test: false },
       },
     );
-    const all = rows.map(parsePersonalItem).filter((x) => x.uid === uid && x.src);
-    const srcMap = new Map(all.filter((x) => x.tab === "photo").map((x) => [x.id, x.thumb]));
-    return {
-      photos: all.filter((x) => x.tab === "photo"),
-      models: all
-        .filter((x) => x.tab === "model")
-        .map((x) => ({ ...x, sourceThumb: x.sourceId ? srcMap.get(x.sourceId) || null : null })),
-    };
+    return rows
+      .map(parsePersonalModel)
+      .filter((x) => x.uid === uid && x.src)
+      .map(({ uid: _u, ...rest }) => rest);
   }
 
-  async function addPersonalPhoto(
+  async function addPersonalModel(
     uid,
-    { buf, filename = "gallery.jpg", w = 0, h = 0, userName = "" },
+    { buf, filename = "model.jpg", title = "", w = 0, h = 0, userName = "" },
   ) {
     const info = await uploadToCloudinary(buf, {
       filename,
       resourceType: "image",
-      subfolder: `personal/u_${uid}`,
+      subfolder: `personal/u_${uid}/models`,
       maxDim: 2560,
     });
     const createdAt = new Date().toISOString().slice(0, 19).replace("T", " ");
+    const cleanTitle = String(title || "").trim().slice(0, 120);
     try {
       const storeId = await ensurePersonalGalleryStore();
       const meta = {
         uid,
-        tab: "photo",
+        title: cleanTitle,
         w: info.width || w || 0,
         h: info.height || h || 0,
         createdAt,
       };
+      const displayLabel = cleanTitle
+        ? `${userName || "User #" + uid} · ${cleanTitle}`
+        : userName || "User #" + uid;
       const id = await odoo.call(
         "sgt.album.event.item",
         "create",
         [
           {
             event_id: storeId,
-            name: `📸 [Ảnh cá nhân] ${userName || "User #" + uid}`,
-            organizer: `u_${uid}:photo`,
+            name: `✨ [Model] ${displayLabel}`,
+            organizer: `u_${uid}:model`,
             description: JSON.stringify(meta),
             poster_url: info.url,
             poster_public_id: info.public_id,
@@ -1830,8 +1621,7 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
       );
       return {
         id: String(id),
-        tab: "photo",
-        sourceId: null,
+        title: cleanTitle || (userName || ""),
         src: info.url,
         thumb: cldTransform(info.url, "c_limit,w_800,h_800,f_auto,q_auto") || info.url,
         w: info.width || w || null,
@@ -1844,186 +1634,10 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
     }
   }
 
-  async function generatePersonalModel(uid, photoId, userName = "") {
-    const idNum = Number(photoId);
-    if (!Number.isInteger(idNum) || idNum <= 0) {
-      throw new Error("Mã ảnh gốc không hợp lệ.");
-    }
-    const storeId = await ensurePersonalGalleryStore();
-    const rows = await odoo.call(
-      "sgt.album.event.item",
-      "read",
-      [
-        [idNum],
-        [
-          "id",
-          "event_id",
-          "organizer",
-          "description",
-          "poster_url",
-          "poster_thumb_url",
-        ],
-      ],
-      { context: { active_test: false } },
-    );
-    const rawRec = rows && rows[0];
-    const parsedSrc = rawRec ? parsePersonalItem(rawRec) : null;
-    const evId = rawRec && Array.isArray(rawRec.event_id) ? rawRec.event_id[0] : rawRec?.event_id;
-    if (!rawRec || evId !== storeId || !parsedSrc || parsedSrc.uid !== uid) {
-      const er = new Error("Không tìm thấy ảnh gốc trong Gallery cá nhân của bạn.");
-      er.httpStatus = 404;
-      throw er;
-    }
-    if (parsedSrc.tab !== "photo") {
-      throw new Error("Chỉ có thể tạo Model từ ảnh chụp gốc.");
-    }
-
-    const cfg = await getAiConfig();
-    if (!cfg.api_key) {
-      throw new Error(
-        "Chưa cấu hình Gemini API Key. Quản trị viên vui lòng bấm nút “Cấu hình Gemini & Prompt” trên trang Gallery (hoặc trong Odoo Configuration) để nhập API Key.",
-      );
-    }
-
-    const fetchUrl =
-      cldTransform(parsedSrc.src, "c_limit,w_1536,h_1536,f_jpg,q_90", "jpg") || parsedSrc.src;
-    const imgRes = await fetch(fetchUrl, { signal: AbortSignal.timeout(30000) });
-    if (!imgRes.ok) {
-      throw new Error("Không tải được ảnh gốc từ đám mây để gửi sang AI. Bạn thử lại nhé.");
-    }
-    const srcB64 = Buffer.from(await imgRes.arrayBuffer()).toString("base64");
-
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`;
-    const aiRes = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": cfg.api_key,
-      },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: "user",
-            parts: [
-              { text: cfg.prompt },
-              { inline_data: { mime_type: "image/jpeg", data: srcB64 } },
-            ],
-          },
-        ],
-        generationConfig: {
-          responseModalities: ["TEXT", "IMAGE"],
-        },
-      }),
-      signal: AbortSignal.timeout(120000),
-    });
-
-    const aiJson = await aiRes.json().catch(() => ({}));
-    if (!aiRes.ok) {
-      const rawErr = (aiJson.error && aiJson.error.message) || `HTTP ${aiRes.status}`;
-      if (aiRes.status === 400 && /API key not valid|API_KEY_INVALID/i.test(rawErr)) {
-        aiCfg = null;
-        throw new Error("Gemini API Key không hợp lệ. Vui lòng kiểm tra lại trong mục Cấu hình Gemini & Prompt.");
-      }
-      if (aiRes.status === 401 || aiRes.status === 403) {
-        aiCfg = null;
-        throw new Error(`Xác thực Gemini AI thất bại (${rawErr}). Vui lòng kiểm tra quyền API Key.`);
-      }
-      if (aiRes.status === 404) {
-        aiCfg = null;
-        throw new Error(
-          `Không tìm thấy model AI "${cfg.model}" trên Google Gemini. Vui lòng kiểm tra tên Model trong cấu hình.`,
-        );
-      }
-      if (aiRes.status === 429) {
-        throw new Error(
-          "Hệ thống AI đang quá tải hoặc chạm giới hạn quota Gemini API, bạn đợi ít phút rồi thử lại nhé.",
-        );
-      }
-      throw new Error(`Lỗi tạo ảnh từ Gemini AI: ${rawErr}`);
-    }
-
-    const parts = aiJson.candidates?.[0]?.content?.parts || [];
-    const imgPart = parts.find(
-      (p) => (p.inlineData && p.inlineData.data) || (p.inline_data && p.inline_data.data),
-    );
-    const outData = imgPart
-      ? (imgPart.inlineData && imgPart.inlineData.data) ||
-        (imgPart.inline_data && imgPart.inline_data.data)
-      : null;
-    const outMime = imgPart
-      ? (imgPart.inlineData && imgPart.inlineData.mimeType) ||
-        (imgPart.inline_data && imgPart.inline_data.mime_type) ||
-        "image/png"
-      : "image/png";
-
-    if (!outData) {
-      const reason = aiJson.candidates?.[0]?.finishReason || "";
-      throw new Error(
-        reason && /SAFETY|PROHIBITED|RECITATION/i.test(reason)
-          ? "AI từ chối xử lý ảnh này do bộ lọc an toàn. Bạn hãy thử một tấm ảnh chân dung khác rõ nét hơn nhé."
-          : "AI không trả về hình ảnh. Vui lòng kiểm tra lại Model có hỗ trợ tạo ảnh (vd: gemini-2.5-flash-image) hoặc thử lại.",
-      );
-    }
-
-    const outBuf = Buffer.from(outData, "base64");
-    const ext = outMime.includes("jpeg") || outMime.includes("jpg") ? "jpg" : "png";
-    const info = await uploadToCloudinary(outBuf, {
-      filename: `model-${idNum}-${Date.now().toString(36)}.${ext}`,
-      resourceType: "image",
-      subfolder: `personal/u_${uid}/models`,
-      maxDim: 2560,
-    });
-
-    const createdAt = new Date().toISOString().slice(0, 19).replace("T", " ");
-    try {
-      const meta = {
-        uid,
-        tab: "model",
-        sourceId: String(idNum),
-        promptUsed: cfg.prompt,
-        w: info.width || 0,
-        h: info.height || 0,
-        createdAt,
-      };
-      const newId = await odoo.call(
-        "sgt.album.event.item",
-        "create",
-        [
-          {
-            event_id: storeId,
-            name: `✨ [AI Model] ${userName || "User #" + uid}`,
-            organizer: `u_${uid}:model`,
-            description: JSON.stringify(meta),
-            poster_url: info.url,
-            poster_public_id: info.public_id,
-            poster_width: info.width || 0,
-            poster_height: info.height || 0,
-          },
-        ],
-        { context: { skip_cloudinary_intercept: true, active_test: false } },
-        60000,
-      );
-      return {
-        id: String(newId),
-        tab: "model",
-        sourceId: String(idNum),
-        sourceThumb: parsedSrc.thumb,
-        src: info.url,
-        thumb: cldTransform(info.url, "c_limit,w_800,h_800,f_auto,q_auto") || info.url,
-        w: info.width || null,
-        h: info.height || null,
-        created: vnTime(createdAt),
-      };
-    } catch (e) {
-      await destroyFromCloudinary(info.public_id, "image").catch(() => {});
-      throw e;
-    }
-  }
-
-  async function removePersonalMedia(uid, id) {
+  async function removePersonalModel(uid, id) {
     const idNum = Number(id);
     if (!Number.isInteger(idNum) || idNum <= 0) {
-      const er = new Error("Mã ảnh không hợp lệ.");
+      const er = new Error("Mã ảnh Model không hợp lệ.");
       er.httpStatus = 422;
       throw er;
     }
@@ -2037,13 +1651,13 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
     const rec = rows && rows[0];
     const evId = rec && Array.isArray(rec.event_id) ? rec.event_id[0] : rec?.event_id;
     if (!rec || evId !== storeId) {
-      const er = new Error("Không tìm thấy ảnh này trong Gallery cá nhân.");
+      const er = new Error("Không tìm thấy ảnh Model này trong Gallery cá nhân.");
       er.httpStatus = 404;
       throw er;
     }
-    const parsed = parsePersonalItem(rec);
+    const parsed = parsePersonalModel(rec);
     if (parsed.uid !== uid) {
-      const er = new Error("Bạn chỉ có thể xoá ảnh trong Gallery cá nhân của chính mình.");
+      const er = new Error("Bạn chỉ có thể xoá ảnh Model trong Gallery cá nhân của chính mình.");
       er.httpStatus = 403;
       throw er;
     }
@@ -2073,12 +1687,8 @@ export function odooAlbum({ odoo, cacheDir, dims, saveDims, sharp, log = () => {
     getReels,
     saveReel,
     deleteReel,
-    listPersonalMedia,
-    addPersonalPhoto,
-    generatePersonalModel,
-    removePersonalMedia,
-    getAiConfigForAdmin,
-    saveAiConfig,
-    testAiConfig,
+    listPersonalModels,
+    addPersonalModel,
+    removePersonalModel,
   };
 }
