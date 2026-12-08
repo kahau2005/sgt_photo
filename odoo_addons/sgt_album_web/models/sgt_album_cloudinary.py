@@ -23,6 +23,18 @@ PARAM_API_KEY = 'sgt_album_web.cloudinary_api_key'
 PARAM_API_SECRET = 'sgt_album_web.cloudinary_api_secret'
 PARAM_FOLDER = 'sgt_album_web.cloudinary_folder'
 
+PARAM_GEMINI_KEY = 'sgt_album_web.gemini_api_key'
+PARAM_GEMINI_MODEL = 'sgt_album_web.gemini_model'
+PARAM_AI_PROMPT = 'sgt_album_web.ai_model_prompt'
+
+DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash-image'
+DEFAULT_AI_PROMPT = (
+    'Transform the person in this photo into a high-end professional fashion studio model portrait. '
+    'Preserve the exact facial identity, facial features, expression, and likeness of the person. '
+    'Dress them in a sleek, modern smart-casual editorial outfit with refined studio lighting, '
+    'soft rim light, clean warm neutral backdrop, natural skin texture, crisp 85mm lens bokeh, photorealistic.'
+)
+
 CLOUDINARY_CHUNK_SIZE = 20 * 1024 * 1024  # 20 MiB per chunk for large videos
 IMAGE_MAX_BYTES = 8 * 1024 * 1024        # Auto-compress images > 8 MiB so they never hit Cloudinary's 10 MB limit
 
@@ -40,6 +52,20 @@ def get_cloudinary_credentials(env):
         'api_secret': api_secret,
         'folder': folder or 'sgt_album',
         'enabled': bool(cloud_name and api_key and api_secret),
+    }
+
+
+def get_ai_credentials(env):
+    """Return Google Gemini AI credentials and model prompt configured in Odoo ir.config_parameter."""
+    IrConfig = env['ir.config_parameter'].sudo()
+    api_key = (IrConfig.get_param(PARAM_GEMINI_KEY) or '').strip()
+    model = (IrConfig.get_param(PARAM_GEMINI_MODEL) or DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
+    prompt = (IrConfig.get_param(PARAM_AI_PROMPT) or '').strip() or DEFAULT_AI_PROMPT
+    return {
+        'api_key': api_key,
+        'model': model,
+        'prompt': prompt,
+        'enabled': bool(api_key and prompt),
     }
 
 
@@ -294,31 +320,45 @@ def destroy_asset(env, public_id, resource_type='image'):
 
 
 class SgtAlbumConfig(models.TransientModel):
-    """Configuration window for Cloudinary storage in Photo Album app."""
+    """Configuration window for Cloudinary storage & AI Model Studio in Photo Album app."""
     _name = 'sgt.album.config'
-    _description = 'SGT Album Cloudinary Configuration'
+    _description = 'SGT Album Cloudinary & AI Configuration'
 
     cloudinary_cloud_name = fields.Char(
-        string='Cloud Name', required=True,
+        string='Cloud Name',
         help='Tên Cloud của tài khoản Cloudinary (ví dụ: dxyz12345).'
     )
     cloudinary_api_key = fields.Char(
-        string='API Key', required=True,
+        string='API Key',
         help='API Key do Cloudinary cấp trong Dashboard › Settings › API Keys.'
     )
     cloudinary_api_secret = fields.Char(
-        string='API Secret', required=True,
+        string='API Secret',
         help='API Secret dùng để ký xác thực khi tải hoặc xóa ảnh/video trên Cloudinary.'
     )
     cloudinary_folder = fields.Char(
-        string='Cloudinary Folder', required=True, default='sgt_album',
+        string='Cloudinary Folder', default='sgt_album',
         help='Thư mục gốc trên Cloudinary để lưu trữ ảnh và video (mặc định: sgt_album).'
+    )
+
+    gemini_api_key = fields.Char(
+        string='Gemini API Key',
+        help='API Key từ Google AI Studio (aistudio.google.com) dùng để tạo ảnh AI Model trong Gallery cá nhân.'
+    )
+    gemini_model = fields.Char(
+        string='Gemini Image Model', default=DEFAULT_GEMINI_MODEL,
+        help='Tên model tạo ảnh của Google Gemini (mặc định: gemini-2.5-flash-image).'
+    )
+    ai_model_prompt = fields.Text(
+        string='AI Model Prompt', default=DEFAULT_AI_PROMPT,
+        help='Prompt có sẵn dùng để AI biến ảnh chụp của người dùng trong Gallery cá nhân thành ảnh Model.'
     )
 
     @api.model
     def default_get(self, fields_list):
         res = super().default_get(fields_list)
         creds = get_cloudinary_credentials(self.env)
+        ai = get_ai_credentials(self.env)
         if 'cloudinary_cloud_name' in fields_list:
             res['cloudinary_cloud_name'] = creds['cloud_name']
         if 'cloudinary_api_key' in fields_list:
@@ -327,11 +367,17 @@ class SgtAlbumConfig(models.TransientModel):
             res['cloudinary_api_secret'] = creds['api_secret']
         if 'cloudinary_folder' in fields_list:
             res['cloudinary_folder'] = creds['folder']
+        if 'gemini_api_key' in fields_list:
+            res['gemini_api_key'] = ai['api_key']
+        if 'gemini_model' in fields_list:
+            res['gemini_model'] = ai['model']
+        if 'ai_model_prompt' in fields_list:
+            res['ai_model_prompt'] = ai['prompt']
         return res
 
     def _check_admin(self):
         if not self.env.su and not self.env.user.has_group('sgt_album_web.group_sgt_album_web_admin'):
-            raise AccessError('Chỉ Quản trị viên Album mới được phép thay đổi cấu hình Cloudinary.')
+            raise AccessError('Chỉ Quản trị viên Album mới được phép thay đổi cấu hình.')
 
     def _save_to_params(self):
         self.ensure_one()
@@ -341,6 +387,9 @@ class SgtAlbumConfig(models.TransientModel):
         IrConfig.set_param(PARAM_API_KEY, (self.cloudinary_api_key or '').strip())
         IrConfig.set_param(PARAM_API_SECRET, (self.cloudinary_api_secret or '').strip())
         IrConfig.set_param(PARAM_FOLDER, (self.cloudinary_folder or 'sgt_album').strip().strip('/') or 'sgt_album')
+        IrConfig.set_param(PARAM_GEMINI_KEY, (self.gemini_api_key or '').strip())
+        IrConfig.set_param(PARAM_GEMINI_MODEL, (self.gemini_model or DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL)
+        IrConfig.set_param(PARAM_AI_PROMPT, (self.ai_model_prompt or '').strip() or DEFAULT_AI_PROMPT)
 
     def action_save(self):
         self._save_to_params()
@@ -348,11 +397,43 @@ class SgtAlbumConfig(models.TransientModel):
             'type': 'ir.actions.client',
             'tag': 'display_notification',
             'params': {
-                'title': 'Đã lưu cấu hình Cloudinary',
-                'message': 'Mọi ảnh và video tải lên sẽ được lưu trữ trên Cloudinary.',
+                'title': 'Đã lưu cấu hình Cloudinary & AI Model',
+                'message': 'Thông tin lưu trữ Cloudinary và Prompt tạo ảnh AI Model đã được cập nhật.',
                 'type': 'success',
                 'sticky': False,
                 'next': {'type': 'ir.actions.act_window_close'},
+            },
+        }
+
+    def action_test_gemini(self):
+        self._save_to_params()
+        ai = get_ai_credentials(self.env)
+        if not ai['api_key']:
+            raise UserError('Vui lòng nhập Gemini API Key trước khi kiểm tra kết nối.')
+        model_name = urllib.parse.quote(ai['model'], safe='')
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}"
+        req = urllib.request.Request(
+            url,
+            headers={'x-goog-api-key': ai['api_key'], 'User-Agent': 'SgtAlbumOdoo/19.0'},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                data = json.loads(resp.read().decode('utf-8'))
+                disp = data.get('displayName') or data.get('name') or ai['model']
+        except urllib.error.HTTPError as e:
+            raw = e.read().decode('utf-8', errors='replace')
+            raise UserError(f'Kết nối Gemini AI thất bại (HTTP {e.code}): Kiểm tra lại API Key hoặc tên Model ({raw[:180]}).')
+        except Exception as e:
+            raise UserError(f'Không thể kết nối tới Google Gemini API: {e}')
+
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': 'Kết nối Gemini AI thành công!',
+                'message': f"Đã xác thực thành công với model '{disp}'. Sẵn sàng tạo ảnh Model trong Gallery cá nhân.",
+                'type': 'success',
+                'sticky': False,
             },
         }
 
@@ -488,4 +569,26 @@ class SgtAlbumConfig(models.TransientModel):
         ):
             raise AccessError('Bạn không có quyền truy cập cấu hình SGT Album Web.')
         return get_cloudinary_credentials(self.env)
+
+    @api.model
+    def get_ai_config(self):
+        """RPC method for the web server's technical admin account to retrieve Gemini API key & prompt."""
+        if not self.env.su and not self.env.user.has_group('sgt_album_web.group_sgt_album_web_admin'):
+            raise AccessError('Chỉ tài khoản quản trị kỹ thuật mới có quyền đọc cấu hình AI Model.')
+        return get_ai_credentials(self.env)
+
+    @api.model
+    def set_ai_config(self, vals):
+        """RPC method for album administrators to update Gemini API key, model & prompt in ir.config_parameter."""
+        if not self.env.su and not self.env.user.has_group('sgt_album_web.group_sgt_album_web_admin'):
+            raise AccessError('Chỉ Quản trị viên Album mới được phép thay đổi cấu hình AI Model.')
+        IrConfig = self.env['ir.config_parameter'].sudo()
+        if isinstance(vals, dict):
+            if 'api_key' in vals and vals['api_key'] is not None:
+                IrConfig.set_param(PARAM_GEMINI_KEY, str(vals['api_key']).strip())
+            if 'model' in vals:
+                IrConfig.set_param(PARAM_GEMINI_MODEL, str(vals['model'] or DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL)
+            if 'prompt' in vals:
+                IrConfig.set_param(PARAM_AI_PROMPT, str(vals['prompt'] or DEFAULT_AI_PROMPT).strip() or DEFAULT_AI_PROMPT)
+        return get_ai_credentials(self.env)
 

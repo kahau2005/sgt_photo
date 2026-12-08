@@ -304,6 +304,7 @@ export default function EventPage({ id, search, onReady, openBooth, refresh, nav
         nav={[
           ["/#su-kien", "Tất cả sự kiện"],
           ["/#dem-nguoc", "Sắp diễn ra"],
+          ["/gallery", "Gallery"],
           ["/#quan-tri", "Quản trị", true],
         ]}
         cta={ev ? { label: "Tải ảnh lên", onClick: () => setUpOpen(true) } : null}

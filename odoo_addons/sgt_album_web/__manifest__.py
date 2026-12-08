@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'SGT Album Web',
-    'version': '19.0.2.5.0',
-    'summary': 'Backend for the Saigon Trade event photo album: event visits, photos / videos (Cloudinary), AR filters, halls, access rights',
+    'version': '19.0.2.6.0',
+    'summary': 'Backend for the Saigon Trade event photo album: event visits, photos / videos (Cloudinary), personal galleries & AI models, AR filters, halls, access rights',
     'description': """
 Backend of the Saigon Trade event photo album (SECC). The web album reads and writes its data through the Odoo API.
 All photos and videos are stored on Cloudinary (configured under Photo Album > Configuration > Cloudinary).

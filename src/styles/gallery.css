@@ -1,0 +1,551 @@
+/* Gallery Cá Nhân & AI Model Studio — Đồng bộ 100% bảng màu Saigon Trade:
+   Đỏ thương hiệu var(--red) #b81e20, nền kem ngọc trai var(--bg) #f6f3ee, thẻ Liquid Glass sáng */
+
+.pg-hero {
+  position: relative;
+  padding: 52px 0 36px;
+  background: linear-gradient(180deg, #fff9f8 0%, #fff2f3 55%, rgba(246, 243, 238, 0) 100%);
+  border-bottom: 1px solid rgba(184, 30, 32, 0.08);
+}
+
+.pg-hero-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 28px;
+  flex-wrap: wrap;
+}
+
+.pg-hero-copy {
+  max-width: 660px;
+}
+
+.pg-hero-copy h1 {
+  margin: 12px 0 12px;
+  font-size: clamp(28px, 3.6vw, 42px);
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+
+.pg-hero-copy h1 span {
+  color: var(--red);
+}
+
+.pg-lead {
+  margin: 0;
+  font-size: 15.5px;
+  color: var(--ink-2);
+}
+
+.pg-hero-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 14px;
+}
+
+.pg-hero-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.pg-hero-acts .btn-primary {
+  border-radius: 999px;
+  box-shadow:
+    0 8px 22px rgba(184, 30, 32, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.pg-hero-acts .btn-ghost-light {
+  border-radius: 999px;
+}
+
+.pg-main {
+  padding: 28px 0 76px;
+  min-height: 54vh;
+}
+
+/* Hộp đăng nhập khi chưa có phiên Odoo */
+.pg-auth-wrap {
+  max-width: 480px;
+  margin: 18px auto 0;
+  padding: 28px;
+  border-radius: 20px;
+  border: 1px solid var(--glass-border);
+  border-top: 3px solid var(--red);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--sh-2);
+}
+
+.pg-auth-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.pg-auth-ic {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--red-soft);
+  color: var(--red);
+  flex: none;
+}
+
+.pg-auth-head h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.pg-auth-sub {
+  margin: 0 0 18px;
+  font-size: 14.5px;
+  color: var(--ink-2);
+}
+
+/* Khung bảng 2 Tab (Ảnh đã chụp / Model) kế thừa .studio & .studio-tabs của brand.css */
+.pg-board {
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+}
+
+.pg-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  margin-left: 8px;
+  padding: 0 8px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 800;
+  background: rgba(29, 35, 43, 0.08);
+  color: var(--ink-2);
+  vertical-align: middle;
+}
+
+.studio-tabs button.on .pg-tab-count {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.pg-pane {
+  padding: 24px;
+}
+
+/* Thanh thông báo vừa tạo Model xong */
+.pg-just-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--red-soft);
+  border: 1px solid rgba(184, 30, 32, 0.22);
+  color: var(--ink);
+  font-size: 14.5px;
+}
+
+.pg-just-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pg-just-info img {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1.5px solid #fff;
+  box-shadow: var(--sh-1);
+}
+
+/* Lưới thẻ ảnh Gallery & AI Model */
+.pg-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 20px;
+}
+
+.pg-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: var(--sh-1);
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.pg-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(184, 30, 32, 0.35);
+  box-shadow: 0 12px 28px rgba(184, 30, 32, 0.1);
+}
+
+.pg-card.is-generating {
+  border-color: var(--red);
+  box-shadow: 0 10px 26px rgba(184, 30, 32, 0.16);
+}
+
+.pg-thumb-wrap {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  padding: 0;
+  border: 0;
+  background: var(--soft);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.pg-thumb-wrap img.pg-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.35s ease;
+}
+
+.pg-card:hover .pg-thumb-wrap img.pg-img {
+  transform: scale(1.03);
+}
+
+.pg-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 25px;
+  padding: 0 10px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  background: rgba(184, 30, 32, 0.92);
+  color: #fff;
+  box-shadow: 0 4px 10px rgba(132, 3, 5, 0.25);
+  backdrop-filter: blur(8px);
+}
+
+/* Thumbnail ảnh chụp gốc đối chiếu trên thẻ AI Model */
+.pg-src-pip {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 44px;
+  height: 56px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 2px solid #fff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+  background: var(--soft);
+}
+
+.pg-src-pip img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Lớp phủ khi Gemini AI đang vẽ Model */
+.pg-gen-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  text-align: center;
+  background: rgba(255, 249, 248, 0.84);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--red-dark);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.pg-spin {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 3px solid rgba(184, 30, 32, 0.2);
+  border-top-color: var(--red);
+  animation: pgSpin 0.8s linear infinite;
+}
+
+@keyframes pgSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Phần chân dưới mỗi ảnh: thời gian + nút Tạo Model nổi bật + nút phụ */
+.pg-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: #fff;
+  border-top: 1px solid var(--line);
+}
+
+.pg-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+.pg-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pg-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pg-btn-model {
+  flex: 1;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 800;
+  background: linear-gradient(135deg, var(--red) 0%, var(--red-dark) 100%);
+  color: #fff;
+  border: 0;
+  box-shadow: 0 4px 12px rgba(184, 30, 32, 0.22);
+}
+
+.pg-btn-model:hover:not(:disabled) {
+  background: linear-gradient(135deg, var(--red-2) 0%, #6a0204 100%);
+  box-shadow: 0 6px 16px rgba(184, 30, 32, 0.32);
+}
+
+.pg-btn-dl {
+  flex: 1;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 13.5px;
+}
+
+.pg-icon-act {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink-2);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+  transition:
+    background 0.16s,
+    color 0.16s,
+    border-color 0.16s;
+}
+
+.pg-icon-act:hover:not(:disabled) {
+  background: #fff;
+  border-color: var(--ink-3);
+  color: var(--ink);
+}
+
+.pg-icon-act.del:hover:not(:disabled) {
+  background: var(--red-soft);
+  border-color: rgba(184, 30, 32, 0.35);
+  color: var(--red);
+}
+
+/* Lightbox xem ảnh phóng to */
+.pg-lb {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  background: rgba(26, 30, 37, 0.92);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 16px
+    calc(18px + env(safe-area-inset-bottom, 0px));
+}
+
+.pg-lb-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #fff;
+  max-width: 1100px;
+  width: 100%;
+  margin: 0 auto 12px;
+}
+
+.pg-lb-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pg-lb-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.pg-lb-stage img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 12px;
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.45);
+}
+
+.pg-lb-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.pg-lb-nav:hover {
+  background: var(--red);
+  border-color: var(--red);
+}
+
+.pg-lb-nav.prev {
+  left: 8px;
+}
+
+.pg-lb-nav.next {
+  right: 8px;
+}
+
+.pg-lb-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+/* Skeleton khi đang tải danh sách */
+.pg-sk-thumb {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+}
+
+.pg-cfg-ok {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--ok-bg);
+  color: var(--ok);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.pg-cfg-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+@media (max-width: 720px) {
+  .pg-hero {
+    padding: 36px 0 26px;
+  }
+  .pg-hero-side {
+    align-items: flex-start;
+    width: 100%;
+  }
+  .pg-pane {
+    padding: 14px;
+  }
+  .pg-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .pg-card-body {
+    padding: 10px;
+    gap: 8px;
+  }
+  .pg-btn-model,
+  .pg-btn-dl {
+    height: 36px;
+    font-size: 12.5px;
+    padding: 0 8px;
+  }
+  .pg-icon-act {
+    width: 36px;
+    height: 36px;
+  }
+  .studio-tabs button {
+    padding: 14px 12px;
+    gap: 8px;
+  }
+  .studio-tabs small {
+    display: none;
+  }
+}
+
+@media (max-width: 390px) {
+  .pg-grid {
+    grid-template-columns: 1fr;
+  }
+}
+

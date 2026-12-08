@@ -4,12 +4,12 @@
         <field name="name">sgt.album.config.form</field>
         <field name="model">sgt.album.config</field>
         <field name="arch" type="xml">
-            <form string="Cloudinary Configuration">
+            <form string="Cloudinary &amp; AI Model Configuration">
                 <sheet>
                     <div class="alert alert-info mb-3" role="status">
                         <i class="fa fa-cloud-upload me-2" title="Cloudinary"/>
-                        <b>Lưu trữ đám mây Cloudinary:</b> Toàn bộ ảnh và video của sự kiện sẽ được tải trực tiếp lên Cloudinary
-                        thay vì lưu trong database / filestore của Odoo.
+                        <b>Lưu trữ đám mây Cloudinary &amp; AI Model Studio:</b> Toàn bộ ảnh/video sự kiện và Gallery cá nhân được lưu trên Cloudinary;
+                        Prompt bên dưới dùng để tạo ảnh AI Model trong Gallery cá nhân của từng thành viên.
                     </div>
                     <group string="Cloudinary API Credentials">
                         <field name="cloudinary_cloud_name" placeholder="e.g. dxyz12345"/>
@@ -17,10 +17,16 @@
                         <field name="cloudinary_api_secret" password="True" placeholder="••••••••••••••"/>
                         <field name="cloudinary_folder" placeholder="sgt_album"/>
                     </group>
+                    <group string="AI Model Studio (Google Gemini)">
+                        <field name="gemini_api_key" password="True" placeholder="AIzaSy..."/>
+                        <field name="gemini_model" placeholder="gemini-2.5-flash-image"/>
+                        <field name="ai_model_prompt" placeholder="Nhập prompt biến ảnh chụp trong Gallery cá nhân thành ảnh Model..." widget="text"/>
+                    </group>
                 </sheet>
                 <footer>
                     <button name="action_save" string="Save" type="object" class="btn-primary" data-hotkey="s"/>
-                    <button name="action_test_connection" string="Test Connection" type="object" class="btn-secondary" icon="fa-plug"/>
+                    <button name="action_test_connection" string="Test Cloudinary" type="object" class="btn-secondary" icon="fa-plug"/>
+                    <button name="action_test_gemini" string="Test Gemini AI" type="object" class="btn-secondary" icon="fa-magic"/>
                     <button name="action_migrate_existing" string="Migrate DB Media to Cloudinary" type="object"
                             class="btn-secondary" icon="fa-cloud-upload"
                             confirm="Chuyển toàn bộ ảnh và video cũ đang lưu trong database/filestore lên Cloudinary và giải phóng dung lượng database?"/>
@@ -31,7 +37,7 @@
     </record>
 
     <record id="action_sgt_album_config" model="ir.actions.act_window">
-        <field name="name">Cloudinary Configuration</field>
+        <field name="name">Cloudinary &amp; AI Configuration</field>
         <field name="res_model">sgt.album.config</field>
         <field name="view_mode">form</field>
         <field name="target">new</field>
@@ -47,16 +53,16 @@
         <field name="arch" type="xml">
             <xpath expr="//form" position="inside">
                 <app data-string="Photo Album" string="Photo Album" name="sgt_album_web" logo="/sgt_album_web/static/description/icon.png">
-                    <block title="Cloudinary Storage (Lưu trữ Ảnh &amp; Video)" name="sgt_album_cloudinary_setting_container">
+                    <block title="Cloudinary Storage &amp; AI Model Studio" name="sgt_album_cloudinary_setting_container">
                         <setting id="sgt_cloudinary_config_setting"
-                                 string="Tài khoản Cloudinary (Cloud Name, API Key, API Secret)"
-                                 help="Quản lý khoá kết nối Cloudinary để lưu toàn bộ ảnh và video sự kiện trên đám mây thay vì lưu trong database Odoo.">
+                                 string="Tài khoản Cloudinary &amp; Cấu hình Prompt AI Model (Gemini)"
+                                 help="Quản lý khoá kết nối Cloudinary, Gemini API Key và Prompt mẫu tạo ảnh Model cho Gallery cá nhân (/gallery).">
                             <div class="mt8">
                                 <button name="%(sgt_album_web.action_sgt_album_config)d"
                                         type="action"
-                                        string="Cấu hình Cloudinary (Nhập Key &amp; Kiểm tra kết nối)"
+                                        string="Cấu hình Cloudinary &amp; Prompt AI Model"
                                         class="btn-primary"
-                                        icon="fa-cloud-upload"/>
+                                        icon="fa-sliders"/>
                             </div>
                         </setting>
                     </block>

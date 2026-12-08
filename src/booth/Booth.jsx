@@ -22,10 +22,12 @@ import { thumb } from "./thumbs.js";
 import { onFaceNote } from "./face.js";
 import { sfx } from "./sfx.js";
 import Icon from "../ui/Icon.jsx";
+import { LoginForm } from "../ui/Chrome.jsx";
+import { useAuth, refreshAuth } from "../lib/auth.js";
 import { useWheelScrollX } from "../lib/wheelScrollX.js";
 import { BRAND } from "../config.js";
 import { TABS, GROUPS, FRAMES, cls, mmss, today } from "./constants.js";
-import AlbumShare from "./AlbumShare.jsx";
+import AlbumShare, { upload } from "./AlbumShare.jsx";
 import BoothToolbar from "./BoothToolbar.jsx";
 import ResultPreview from "./ResultPreview.jsx";
 import FilterPanel from "./panels/FilterPanel.jsx";
@@ -47,7 +49,9 @@ export default function Booth({
   initialEventId = "",
   onShared,
   onPostReel,
+  onPersonalSaved,
 }) {
+  const { user } = useAuth();
   const engRef = useRef(null);
   if (!engRef.current) engRef.current = createBoothEngine();
   const eng = engRef.current;
@@ -75,6 +79,8 @@ export default function Booth({
     useState("lash"); /* mục mắt xem gần nhất (bấm "Chi tiết mắt" thì mở lại mục này) */
   const [shared, setShared] =
     useState(null); /* { url: kết quả đã chia sẻ, event } để không gửi trùng */
+  const [personalSaved, setPersonalSaved] = useState(null); /* { url, item } đã lưu vào Gallery cá nhân */
+  const [personalPct, setPersonalPct] = useState(-1);
   const [effectsList, setEffectsList] = useState(() => getAllEffects());
   const [dlProgress, setDlProgress] = useState(
     {},
@@ -350,6 +356,46 @@ export default function Booth({
     resVideo = u.resKind === "video",
     busy = u.rec || u.cd > 0;
   const isShared = shared && shared.url === u.resUrl;
+  const isPersonalSaved = personalSaved && personalSaved.url === u.resUrl;
+  const inGalleryPage =
+    typeof location !== "undefined" && /^\/gallery(\/|$)/.test(location.pathname);
+
+  const doSavePersonal = () => {
+    const r = eng.result();
+    if (!r || resVideo || personalPct >= 0) return;
+    const f = new FormData();
+    f.append("w", String(r.w));
+    f.append("h", String(r.h));
+    f.append("file", r.blob, r.name);
+    setPersonalPct(0);
+    upload("/api/gallery/photo", f, (p) =>
+      setPersonalPct(Math.min(99, Math.round(p * 100))),
+    ).then(
+      (d) => {
+        setPersonalPct(-1);
+        setPersonalSaved({ url: u.resUrl, item: d.item || null });
+        if (say) say("Đã lưu ảnh vào Gallery cá nhân!");
+        if (onPersonalSaved && d.item) onPersonalSaved(d.item);
+      },
+      (er) => {
+        setPersonalPct(-1);
+        if (say) say(er.message);
+        if (er.status === 401) {
+          refreshAuth();
+          setSheet("gallery");
+        }
+      },
+    );
+  };
+
+  const handleSavePersonal = () => {
+    if (isPersonalSaved || personalPct >= 0) return;
+    if (!user) {
+      setSheet("gallery");
+      return;
+    }
+    doSavePersonal();
+  };
   const hasBeautyLevel = Object.values(u.B || {}).some((v) => v > 0);
   const beautyActive = u.beautyOn && hasBeautyLevel;
   const filterActive = u.flt && u.flt !== "none" && u.fltA > 0;
@@ -604,6 +650,12 @@ export default function Booth({
         say={say}
         eng={eng}
         onPostReel={onPostReel}
+        hasEvents={sortedEvents.length > 0}
+        isPersonalSaved={isPersonalSaved}
+        inGalleryPage={inGalleryPage}
+        personalPct={personalPct}
+        onSavePersonal={handleSavePersonal}
+        onClose={onClose}
       />
 
       <input type="file" accept="image/*" hidden ref={pickRef} onChange={eng.onPick} />
@@ -615,20 +667,50 @@ export default function Booth({
             if (e.target === e.currentTarget) setSheet(false);
           }}
         >
-          <AlbumShare
-            getResult={eng.result}
-            kind={u.resKind}
-            events={sortedEvents}
-            live={live}
-            defaultEvId={activeFrameEvent ? activeFrameEvent.id : ""}
-            say={say}
-            onClose={() => setSheet(false)}
-            onDone={(id, photo) => {
-              setShared({ url: u.resUrl, event: id, photo: photo || null });
-              setSheet(false);
-              if (onShared) onShared(id);
-            }}
-          />
+          {sheet === "gallery" ? (
+            <div className="bx-sheet" role="dialog" aria-modal="true" aria-labelledby="bxGalShT">
+              <div className="bx-sheet-hd">
+                <h3 id="bxGalShT">
+                  <Icon name="sparkle" size={18} />
+                  Lưu vào Gallery cá nhân
+                </h3>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Đóng"
+                  onClick={() => setSheet(false)}
+                >
+                  <Icon name="x" size={18} />
+                </button>
+              </div>
+              <p className="bx-sheet-sub">
+                Đăng nhập bằng tài khoản Odoo của {BRAND.name} để lưu ảnh này vào Gallery riêng của
+                bạn và tạo ảnh AI Model.
+              </p>
+              <LoginForm
+                onDone={(usr) => {
+                  setSheet(false);
+                  if (say) say("Xin chào, " + usr.name);
+                  doSavePersonal();
+                }}
+              />
+            </div>
+          ) : (
+            <AlbumShare
+              getResult={eng.result}
+              kind={u.resKind}
+              events={sortedEvents}
+              live={live}
+              defaultEvId={activeFrameEvent ? activeFrameEvent.id : ""}
+              say={say}
+              onClose={() => setSheet(false)}
+              onDone={(id, photo) => {
+                setShared({ url: u.resUrl, event: id, photo: photo || null });
+                setSheet(false);
+                if (onShared) onShared(id);
+              }}
+            />
+          )}
         </div>
       ) : null}
     </div>

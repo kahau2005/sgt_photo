@@ -956,6 +956,173 @@ app.get(
   }),
 );
 
+/* ---------- Gallery Cá Nhân & Tạo Ảnh AI Model (/gallery) ---------- */
+const needAuthGet = (req, res, next) =>
+  req.user
+    ? next()
+    : fail(res, 401, "Bạn cần đăng nhập bằng tài khoản Odoo để xem Gallery cá nhân.");
+
+const needAdminGet = (req, res, next) =>
+  req.user && req.user.admin
+    ? next()
+    : fail(
+        res,
+        req.user ? 403 : 401,
+        "Chỉ Quản trị viên Album mới có quyền xem hoặc chỉnh sửa cấu hình Gemini AI & Prompt.",
+      );
+
+const galleryPhotoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024, files: 1, fields: 6 },
+  fileFilter: (req, file, cb) => cb(null, !!PHOTO_TYPES[baseType(file.mimetype)]),
+}).single("file");
+
+const aiModelLimit = limiter(10, 10 * 60 * 1000);
+const sendGalleryErr = (res, e) => {
+  if (res.headersSent) return;
+  if (e && e.httpStatus) return fail(res, e.httpStatus, e.message);
+  if (
+    /Gemini|Cloudinary|Upgrade|Chưa cấu hình|Hãy nhập|Kết nối|bộ lọc an toàn|không trả về|quá tải|Mã ảnh|Chỉ có thể|Không tải được/i.test(
+      String((e && e.message) || ""),
+    )
+  ) {
+    return fail(res, 400, e.message);
+  }
+  fail(res, 502, odooDown);
+};
+
+app.get("/api/gallery/ai-config", needAdminGet, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const config = await album.getAiConfigForAdmin();
+    res.json({ ok: true, config });
+  } catch (e) {
+    console.warn(`[gallery] GET /api/gallery/ai-config: ${e.message}`);
+    sendGalleryErr(res, e);
+  }
+});
+
+app.post("/api/gallery/ai-config", needAdmin, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const config = await album.saveAiConfig({
+      apiKey: b.apiKey !== undefined ? String(b.apiKey) : undefined,
+      model: b.model !== undefined ? norm(b.model) : undefined,
+      prompt: b.prompt !== undefined ? String(b.prompt).trim() : undefined,
+    });
+    console.log(`[gallery] ${req.user?.login || "admin"} đã cập nhật cấu hình Gemini AI & Prompt trên Odoo`);
+    res.json({ ok: true, config });
+  } catch (e) {
+    console.warn(`[gallery] POST /api/gallery/ai-config: ${e.message}`);
+    sendGalleryErr(res, e);
+  }
+});
+
+app.post("/api/gallery/ai-config/test", needAdmin, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const result = await album.testAiConfig({
+      apiKey: b.apiKey !== undefined ? String(b.apiKey) : undefined,
+      model: b.model !== undefined ? norm(b.model) : undefined,
+    });
+    res.json({ ok: true, displayName: result.displayName });
+  } catch (e) {
+    sendGalleryErr(res, e);
+  }
+});
+
+app.get("/api/gallery", needAuthGet, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const data = await album.listPersonalMedia(req.user.uid);
+    res.json({ ok: true, photos: data.photos, models: data.models });
+  } catch (e) {
+    console.warn(`[gallery] GET /api/gallery (${req.user.login}): ${e.message}`);
+    sendGalleryErr(res, e);
+  }
+});
+
+app.post(
+  "/api/gallery/photo",
+  needUser,
+  (req, res, next) => {
+    if (!boothLimit(req.user.uid))
+      return fail(res, 429, "Bạn lưu ảnh nhiều quá, đợi ít phút rồi thử lại nhé.");
+    next();
+  },
+  (req, res, next) =>
+    galleryPhotoUpload(req, res, async (err) => {
+      if (err) {
+        return fail(
+          res,
+          err.code === "LIMIT_FILE_SIZE" ? 413 : 400,
+          err.code === "LIMIT_FILE_SIZE"
+            ? "Ảnh lớn quá 15 MB."
+            : "Không đọc được tệp ảnh gửi lên, bạn thử lại nhé.",
+        );
+      }
+      const f = req.file;
+      if (!f || kindOf(f.buffer) !== "photo") {
+        return fail(res, 422, "Chỉ lưu được ảnh định dạng JPG, PNG hoặc WebP vào Gallery cá nhân.");
+      }
+      try {
+        const ext =
+          baseType(f.mimetype) === "image/png"
+            ? "png"
+            : baseType(f.mimetype) === "image/webp"
+              ? "webp"
+              : "jpg";
+        const item = await album.addPersonalPhoto(req.user.uid, {
+          buf: f.buffer,
+          filename: "gallery-" + now().replace(/\D/g, "") + "." + ext,
+          w: Number(req.body?.w) || 0,
+          h: Number(req.body?.h) || 0,
+          userName: req.user.name,
+        });
+        console.log(`[gallery] ${req.user.login} lưu ảnh cá nhân → Odoo #${item.id}`);
+        res.json({ ok: true, item });
+      } catch (e) {
+        console.warn(`[gallery] POST /api/gallery/photo (${req.user.login}): ${e.message}`);
+        sendGalleryErr(res, e);
+      }
+    }),
+);
+
+app.post("/api/gallery/:id(\\d+)/model", needUser, async (req, res) => {
+  if (!aiModelLimit(req.user.uid)) {
+    return fail(
+      res,
+      429,
+      "Bạn đã tạo nhiều ảnh Model liên tiếp, đợi ít phút rồi tạo tiếp nhé.",
+    );
+  }
+  try {
+    const item = await album.generatePersonalModel(
+      req.user.uid,
+      Number(req.params.id),
+      req.user.name,
+    );
+    console.log(
+      `[gallery] ${req.user.login} tạo AI Model từ ảnh #${req.params.id} → Odoo #${item.id}`,
+    );
+    res.json({ ok: true, item });
+  } catch (e) {
+    console.warn(`[gallery] POST /api/gallery/${req.params.id}/model (${req.user.login}): ${e.message}`);
+    sendGalleryErr(res, e);
+  }
+});
+
+app.delete("/api/gallery/:id(\\d+)", needUser, async (req, res) => {
+  try {
+    await album.removePersonalMedia(req.user.uid, Number(req.params.id));
+    console.log(`[gallery] ${req.user.login} xoá mục #${req.params.id} khỏi Gallery cá nhân`);
+    res.json({ ok: true });
+  } catch (e) {
+    console.warn(`[gallery] DELETE /api/gallery/${req.params.id} (${req.user.login}): ${e.message}`);
+    sendGalleryErr(res, e);
+  }
+});
+
 /* ---------- Ảnh / video từ Odoo ---------- */
 app.get(
   "/media/odoo/video/:id(\\d+)/poster",
@@ -1010,6 +1177,7 @@ app.use("/media", (req, res) => fail(res, 404, "Not Found"));
 if (existsSync(DIST)) {
   app.use(express.static(DIST, { index: false }));
   app.get(/^\/filter\/?$/, (req, res) => res.sendFile(join(DIST, "filter.html")));
+  app.get(/^\/gallery\/?$/, (req, res) => res.sendFile(join(DIST, "gallery.html")));
   app.get("*", (req, res) => res.sendFile(join(DIST, "index.html")));
 }
 

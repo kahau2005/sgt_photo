@@ -17,6 +17,7 @@ const PHOTO_DIR = here("./photo").replace(
 function routeRewrite() {
   const rw = (req, _res, next) => {
     if (req.url && /^\/filter\/?(\?.*)?$/.test(req.url)) req.url = "/filter.html";
+    else if (req.url && /^\/gallery\/?(\?.*)?$/.test(req.url)) req.url = "/gallery.html";
     else if (req.url && /^\/su-kien\/[a-z0-9-]+\/?(\?.*)?$/.test(req.url)) req.url = "/index.html";
     next();
   };
@@ -68,13 +69,14 @@ export default defineConfig({
   },
   preview: { proxy: { "/api": API, "/media": API } },
   optimizeDeps: {
-    entries: ["index.html", "filter.html"],
+    entries: ["index.html", "filter.html", "gallery.html"],
   } /* không quét các trang cũ trong _legacy/ */,
   build: {
     rollupOptions: {
       input: {
         main: here("./index.html"),
         filter: here("./filter.html"),
+        gallery: here("./gallery.html"),
       },
     },
   },

@@ -298,6 +298,7 @@ export default function HomePage({
           ["#reel", "Reel"],
           ...(events && stats.photos >= 4 ? [["#minigame", "Minigame"]] : []),
           ["#chup-anh", "Chụp ảnh"],
+          ["/gallery", "Gallery"],
           ["#quan-tri", "Quản trị", true],
         ]}
         cta={{ label: "Tải ảnh lên", href: "#tai-anh" }}

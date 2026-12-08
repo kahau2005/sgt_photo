@@ -5,7 +5,7 @@ import { useAuth, refreshAuth } from "../lib/auth.js";
 import { BRAND } from "../config.js";
 import { GEN_ERR, NET_ERR, PAGE } from "../lib/api.js";
 
-function upload(url, form, onPct) {
+export function upload(url, form, onPct) {
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
     x.open("POST", url);

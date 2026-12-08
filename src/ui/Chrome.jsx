@@ -47,10 +47,15 @@ export function Header({ nav, cta, say }) {
           ) : null}
           {user ? (
             <span className="acct">
-              <span className="acct-chip" title={user.login + (admin ? " · Quản trị" : "")}>
-                <Icon name="user" size={15} />
+              <a
+                href="/gallery"
+                className="acct-chip"
+                style={{ textDecoration: "none" }}
+                title={user.login + " · Mở Gallery cá nhân & AI Model"}
+              >
+                <Icon name="sparkle" size={15} />
                 <span className="acct-nm">{user.name}</span>
-              </span>
+              </a>
               <button
                 type="button"
                 className="icon-btn acct-out"
@@ -120,6 +125,7 @@ export function Footer({ say, photos = [] }) {
         <nav className="foot-nav" aria-label="Liên kết nhanh">
           <a href="/#su-kien">Sự kiện</a>
           <a href="/#chup-anh">Chụp ảnh</a>
+          <a href="/gallery">Gallery cá nhân</a>
           {admin ? <a href="/#quan-tri">Quản trị</a> : null}
         </nav>
       </div>
