@@ -22,186 +22,18 @@ import { thumb } from "./thumbs.js";
 import { onFaceNote } from "./face.js";
 import { sfx } from "./sfx.js";
 import Icon from "../ui/Icon.jsx";
-import { LoginForm } from "../ui/Chrome.jsx";
-import { useAuth, refreshAuth } from "../lib/auth.js";
 import { useWheelScrollX } from "../lib/wheelScrollX.js";
-import { GEN_ERR, NET_ERR, PAGE } from "../lib/api.js";
 import { BRAND } from "../config.js";
+import { TABS, GROUPS, FRAMES, cls, mmss, today } from "./constants.js";
+import AlbumShare from "./AlbumShare.jsx";
+import BoothToolbar from "./BoothToolbar.jsx";
+import ResultPreview from "./ResultPreview.jsx";
+import FilterPanel from "./panels/FilterPanel.jsx";
+import BeautyPanel from "./panels/BeautyPanel.jsx";
+import ZoomPanel from "./panels/ZoomPanel.jsx";
 
-/* làm đẹp chia hai nhóm: da & dáng mặt (WebGL) / trang điểm tự nhiên (son môi trong WebGL, má hồng hữu cơ).
-   Đã tối ưu chuẩn TikTok Camera: loại bỏ các nét vẽ 2D thô (lông mi, kẻ mắt, áp tròng) */
-const TABS = [
-  ["smooth", "Mịn da", "skin"],
-  ["bright", "Sáng da", "skin"],
-  ["rosy", "Hồng hào", "skin"],
-  ["glow", "Rạng rỡ", "skin"],
-  ["tone", "Tông da", "skin"],
-  ["eyes", "Mắt to", "skin"],
-  ["slim", "Thon mặt", "skin"],
-  ["lip", "Son môi", "makeup"],
-  ["blush", "Má hồng", "makeup"],
-];
 const EYE_TABS = [];
 const EYE_KEYS = [];
-const GROUPS = [
-  ["skin", "Da & dáng mặt"],
-  ["makeup", "Trang điểm tự nhiên"],
-];
-const FRAMES = [
-  ["phim", "Dải phim"],
-  ["poster", "Poster"],
-  ["ongnhom", "Ống nhòm"],
-  ["none", "Không khung"],
-];
-const cls = (...a) => a.filter(Boolean).join(" ") || undefined;
-const mmss = (s) =>
-  String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
-const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" });
-
-/** POST multipart có tiến độ (fetch chưa báo tiến độ tải lên) → JSON; lỗi → Error (status) với message tiếng Việt */
-function upload(url, form, onPct) {
-  return new Promise((resolve, reject) => {
-    const x = new XMLHttpRequest();
-    x.open("POST", url);
-    x.timeout = 300000;
-    Object.entries(PAGE).forEach(([k, v]) => x.setRequestHeader(k, v));
-    x.upload.onprogress = (e) => {
-      if (e.lengthComputable) onPct(e.loaded / e.total);
-    };
-    x.onload = () => {
-      let d = {};
-      try {
-        d = JSON.parse(x.responseText);
-      } catch (e) {
-        /* không phải JSON */
-      }
-      if (x.status >= 200 && x.status < 300) resolve(d);
-      else
-        reject(
-          Object.assign(new Error(typeof d.detail === "string" ? d.detail : GEN_ERR), {
-            status: x.status,
-          }),
-        );
-    };
-    x.onerror = () => reject(new Error(NET_ERR));
-    x.ontimeout = () =>
-      reject(new Error("Quá thời gian tải lên, bạn kiểm tra mạng rồi thử lại nhé."));
-    x.send(form);
-  });
-}
-
-/** Bảng "Chia sẻ vào album": chưa đăng nhập → form đăng nhập Odoo; đã đăng nhập → chọn buổi, gửi (có tiến độ) */
-function AlbumShare({ getResult, kind, events: list, live, defaultEvId, onClose, onDone, say }) {
-  const { user } = useAuth();
-  const [ev, setEv] = useState(() => {
-    if (defaultEvId && list.some((e) => e.id === defaultEvId)) return defaultEvId;
-    if (live) return live.id;
-    const d = today(),
-      past = list.find((e) => e.start <= d);
-    return (past || list[0] || {}).id || "";
-  });
-  const [pct, setPct] = useState(-1);
-  const [err, setErr] = useState("");
-  const what = kind === "video" ? "video" : "ảnh";
-  const send = () => {
-    const r = getResult();
-    if (!r || !ev || pct >= 0) return;
-    const f = new FormData();
-    f.append("w", String(r.w));
-    f.append("h", String(r.h));
-    f.append("file", r.blob, r.name);
-    setErr("");
-    setPct(0);
-    upload("/api/su-kien/" + encodeURIComponent(ev) + "/booth", f, (p) =>
-      setPct(Math.min(99, Math.round(p * 100))),
-    ).then(
-      (d) => {
-        setPct(-1);
-        const e = list.find((x) => x.id === ev);
-        say(
-          `Đã chia sẻ ${what} vào album “${e ? e.name : ev}”` +
-            (d.odoo ? " (đã lưu vào Odoo)" : ""),
-        );
-        onDone(ev, d.photo);
-      },
-      (er) => {
-        setPct(-1);
-        setErr(er.message);
-        if (er.status === 401) refreshAuth();
-      },
-    );
-  };
-  return (
-    <div className="bx-sheet" role="dialog" aria-modal="true" aria-labelledby="bxShT">
-      <div className="bx-sheet-hd">
-        <h3 id="bxShT">
-          <Icon name="folder" size={18} />
-          Chia sẻ vào album
-        </h3>
-        <button type="button" className="icon-btn" aria-label="Đóng" onClick={onClose}>
-          <Icon name="x" size={18} />
-        </button>
-      </div>
-      {!user ? (
-        <>
-          <p className="bx-sheet-sub">
-            Đăng nhập bằng tài khoản Odoo của {BRAND.name} để chia sẻ {what} này vào album.{" "}
-            {what[0].toUpperCase() + what.slice(1)} sẽ hiện trên album web và được lưu vào Odoo, ghi
-            tên bạn là người đăng.
-          </p>
-          <LoginForm onDone={(u) => say("Xin chào, " + u.name)} />
-        </>
-      ) : !list.length ? (
-        <p className="bx-sheet-sub">Chưa có buổi sự kiện nào để chia sẻ vào.</p>
-      ) : (
-        <div className="form">
-          <label className="fld">
-            Buổi sự kiện
-            <select value={ev} onChange={(e) => setEv(e.target.value)} disabled={pct >= 0}>
-              {list.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.name}
-                  {live && e.id === live.id ? " (đang diễn ra)" : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p className="bx-sheet-who">
-            <Icon name="user" size={15} />
-            Người đăng: <b>{user.name}</b>
-          </p>
-          {pct >= 0 ? (
-            <div className="bar" aria-label="Đang gửi">
-              <i style={{ width: pct + "%" }} />
-            </div>
-          ) : null}
-          <p className="form-err" role="alert">
-            {err}
-          </p>
-          <div className="form-actions">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={send}
-              disabled={pct >= 0 || !ev}
-            >
-              <Icon name="upload" size={16} />
-              {pct >= 99
-                ? "Đang lưu lên đám mây..."
-                : pct >= 0
-                  ? `Đang gửi ${pct}%`
-                  : `Gửi ${what} vào album`}
-            </button>
-          </div>
-          <p className="bx-sheet-sub sm">
-            {what[0].toUpperCase() + what.slice(1)} sẽ hiện trên album web của buổi đã chọn và được
-            lưu vào Odoo.
-          </p>
-        </div>
-      )}
-    </div>
-  );
-}
 
 export default function Booth({
   open,
@@ -626,73 +458,6 @@ export default function Booth({
           )}
         </div>
 
-        <div
-          className="bx-rail"
-          role="toolbar"
-          aria-label="Tuỳ chọn chụp"
-          aria-orientation="vertical"
-        >
-          {rail("flip", "flip", u.facing === "user" ? "Cam trước" : "Cam sau", eng.flip, {
-            hidden: u.cams === 1,
-            disabled: busy,
-            aria:
-              "Đổi camera trước / sau (đang dùng camera " +
-              (u.facing === "user" ? "trước" : "sau") +
-              ")",
-          })}
-          {rail("flash", u.flash ? "zap" : "zapoff", "Flash", eng.toggleFlash, {
-            on: u.flash,
-            pressed: u.flash,
-            disabled: video,
-            aria: "Flash " + (u.flash ? "bật" : "tắt"),
-          })}
-          {rail("timer", "timer", "Hẹn giờ", eng.toggleTimer, {
-            on: u.timer > 0,
-            badge: u.timer ? u.timer + "s" : null,
-            disabled: busy,
-            aria: "Hẹn giờ: " + (u.timer ? u.timer + " giây" : "tắt") + ". Bấm để đổi",
-          })}
-          {rail("ratio", "fit", ratioLabel(u.ratio, u.land), eng.nextRatio, {
-            disabled: busy,
-            aria: "Tỉ lệ khung " + ratioLabel(u.ratio, u.land) + ". Bấm để đổi 9:16, 3:4, 1:1",
-          })}
-          <hr />
-          {rail("frame", "frame", "Khung", toggle("frame"), {
-            on: panel === "frame" || u.frame !== "none",
-            expanded: panel === "frame",
-          })}
-          {rail("beauty", "sparkle", "Làm đẹp", toggle("beauty"), {
-            on: beautyActive,
-            expanded: panel === "beauty",
-            dot: beautyActive,
-            dimmed: !u.beautyOn,
-            badge: !u.beautyOn ? "TẮT" : null,
-          })}
-          {rail("filter", "filters", "Bộ lọc", () => openFilterPanel("all"), {
-            on: filterActive || effectActive,
-            expanded: panel === "filter" || panel === "effect",
-            dot: filterActive || effectActive,
-            dimmed: !filterActive && !effectActive,
-          })}
-          {more
-            ? rail("rotate", "rotate", u.land ? "Ngang" : "Dọc", eng.toggleLand, {
-                on: u.land,
-                pressed: u.land,
-                disabled: busy || u.ratio === "1:1",
-                aria: "Khung " + (u.land ? "ngang" : "dọc") + ". Bấm để xoay",
-              })
-            : null}
-          {more
-            ? rail("zoom", "search", "Thu phóng", toggle("zoom"), {
-                on: panel === "zoom" || u.wide,
-                expanded: panel === "zoom",
-              })
-            : null}
-          {rail("more", more ? "up" : "down", more ? "Thu gọn" : "Thêm", () => setMore((m) => !m), {
-            expanded: more,
-          })}
-        </div>
-
         <div className="bx-bottom">
           {/* bảng công cụ dạng TikTok Bottom Sheet (trượt từ đáy màn hình, không che mặt) */}
           <div className="bx-panel" hidden={!panel}>
@@ -778,513 +543,68 @@ export default function Booth({
               ) : null}
             </div>
 
-            <div className="bx-filters" hidden={panel !== "filter" && panel !== "effect"}>
-              {/* Category Tabs kiểu TikTok */}
-              <div className="bx-flt-tabs" role="tablist" aria-label="Danh mục Filter">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={filterTab === "all"}
-                  className={cls("bx-flt-tab", filterTab === "all" && "active")}
-                  onClick={() => setFilterTab("all")}
-                >
-                  Tất cả ({effectsList.length + FILTERS.length - 1})
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={filterTab === "ar"}
-                  className={cls("bx-flt-tab", filterTab === "ar" && "active")}
-                  onClick={() => setFilterTab("ar")}
-                >
-                  Hiệu ứng AR ({effectsList.length})
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={filterTab === "color"}
-                  className={cls("bx-flt-tab", filterTab === "color" && "active")}
-                  onClick={() => setFilterTab("color")}
-                >
-                  Màu điện ảnh ({FILTERS.length})
-                </button>
-                <a
-                  href="/filter"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="bx-flt-create-link"
-                  title="Tạo Filter mới trên Odoo"
-                >
-                  <Icon name="plus" size={12} />
-                  <span>Tạo mới</span>
-                </a>
-              </div>
-
-              {/* Slider độ mạnh bộ lọc màu khi đang bật */}
-              {u.flt !== "none" && (filterTab === "color" || filterTab === "all") ? (
-                <div className="bx-flt-slider-wrap">
-                  <div className="bx-flt-slider-head">
-                    <span>
-                      Độ mạnh màu <b>{FILTERS.find((f) => f[0] === u.flt)?.[1] || ""}</b>:{" "}
-                      <b>{u.fltA}%</b>
-                    </span>
-                    <button
-                      type="button"
-                      className="bx-flt-clear-btn"
-                      onClick={eng.clearFilter}
-                      title="Tắt bộ lọc màu"
-                    >
-                      <Icon name="x" size={12} />
-                      <span>Tắt màu</span>
-                    </button>
-                  </div>
-                  <div className="bx-bs">
-                    <input
-                      type="range"
-                      min="0"
-                      max="100"
-                      step="1"
-                      value={u.fltA}
-                      aria-label="Độ mạnh bộ lọc"
-                      onChange={(e) => eng.setFilterAmt(+e.target.value)}
-                    />
-                    <output>{u.fltA}</output>
-                  </div>
-                </div>
-              ) : null}
-
-              {/* Lưới dọc Vertical Grid cuộn mượt chuẩn TikTok */}
-              <div className="bx-fx-grid" role="listbox" aria-label="Chọn hiệu ứng AR & Bộ lọc màu">
-                {/* Nút Tạo Filter Mới luôn ở đầu khi ở tab AR hoặc Tất cả */}
-                {filterTab === "all" || filterTab === "ar" ? (
-                  <a
-                    href="/filter"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="bx-fx-bubble bx-fx-create-btn"
-                    title="Tạo Filter mới trên Odoo"
-                    aria-label="Tạo Filter mới"
-                  >
-                    <div className="bx-fx-circle create">
-                      <Icon name="plus" size={22} />
-                    </div>
-                    <small className="bx-fx-name">Tạo Filter</small>
-                  </a>
-                ) : null}
-
-                {/* Danh sách Hiệu ứng AR */}
-                {(filterTab === "all" || filterTab === "ar") &&
-                  effectsList.map((ef) => {
-                    const on = u.effect === ef.id;
-                    const pct = dlProgress[ef.id];
-                    const isDownloading = pct !== undefined;
-                    const downloaded = !ef.isCustom || isFilterDownloaded(ef.id);
-                    const dash = 88;
-                    const offset = dash - (dash * (pct || 0)) / 100;
-                    return (
-                      <button
-                        key={"ef_" + ef.id}
-                        type="button"
-                        role="option"
-                        aria-selected={on}
-                        className={cls("bx-fx-bubble", on && "on")}
-                        onClick={() => handleSelectEffect(ef)}
-                        title={ef.name + (!downloaded ? " (Bấm để tải hiệu ứng)" : "")}
-                        aria-label={ef.name}
-                      >
-                        <div className={cls("bx-fx-circle", ef.icon)}>
-                          {ef.icon === "sgt" ? (
-                            <span className="sgt-mark">SGT</span>
-                          ) : ef.icon === "sparkle" ? (
-                            <Icon name="sparkle" size={22} />
-                          ) : ef.icon === "natural" ? (
-                            <Icon name="leaf" size={22} />
-                          ) : ef.icon === "none" ? (
-                            <Icon name="ban" size={24} />
-                          ) : (
-                            <span className="bx-fx-emoji">{ef.icon}</span>
-                          )}
-                          {isDownloading ? (
-                            <span className="bx-fx-dl-overlay" aria-label={`Đang tải ${pct}%`}>
-                              <svg className="bx-fx-dl-spin" viewBox="0 0 34 34">
-                                <circle className="bg" cx="17" cy="17" r="14" />
-                                <circle
-                                  className="fg"
-                                  cx="17"
-                                  cy="17"
-                                  r="14"
-                                  strokeDasharray={dash}
-                                  strokeDashoffset={offset}
-                                />
-                              </svg>
-                            </span>
-                          ) : null}
-                        </div>
-                        {!downloaded && !isDownloading ? (
-                          <span className="bx-fx-dl-badge" title="Tải về từ đám mây">
-                            <Icon name="download" size={10} />
-                          </span>
-                        ) : null}
-                        <small className="bx-fx-name">{ef.name}</small>
-                      </button>
-                    );
-                  })}
-
-                {/* Header phân cách nếu xem Tất cả */}
-                {filterTab === "all" ? (
-                  <div className="bx-flt-sec-title">Bộ lọc màu điện ảnh</div>
-                ) : null}
-
-                {/* Danh sách Bộ lọc màu */}
-                {(filterTab === "all" || filterTab === "color") &&
-                  FILTERS.map(([k, t, , sw]) => (
-                    <button
-                      key={"flt_" + k}
-                      type="button"
-                      role="option"
-                      aria-selected={u.flt === k}
-                      className={cls("bx-flt-item", u.flt === k && "on")}
-                      onClick={() => eng.setFilter(k)}
-                      title={t}
-                      aria-label={t}
-                    >
-                      <i
-                        style={{
-                          background:
-                            k === "none"
-                              ? "rgba(255,255,255,0.08)"
-                              : `linear-gradient(135deg, ${sw[0]}, ${sw[1]})`,
-                        }}
-                      >
-                        {k === "none" ? <Icon name="ban" size={16} /> : null}
-                      </i>
-                      <small className="bx-flt-name">{t}</small>
-                    </button>
-                  ))}
-              </div>
-            </div>
-            <div className="bx-beauty" hidden={panel !== "beauty"}>
-              <div className="bx-beauty-top">
-                <div className="bx-seg" role="group" aria-label="Nhóm làm đẹp">
-                  {GROUPS.map(([g, t]) => (
-                    <button
-                      key={g}
-                      type="button"
-                      aria-pressed={bgroup === g}
-                      className={bgroup === g ? "on" : undefined}
-                      onClick={() => {
-                        setBgroup(g);
-                        eng.setKey(TABS.find((x) => x[2] === g)[0]);
-                      }}
-                    >
-                      {t}
-                    </button>
-                  ))}
-                </div>
-                <div className="bx-beauty-actions">
-                  <button
-                    type="button"
-                    className="bx-reset-all-btn"
-                    onClick={eng.resetBeauty}
-                    title="Đặt lại toàn bộ thông số làm đẹp về mặc định"
-                  >
-                    <Icon name="undo" size={13} />
-                    <span>Đặt lại tất cả</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={cls("bx-master-toggle", u.beautyOn && "on")}
-                    onClick={eng.toggleBeauty}
-                    aria-pressed={u.beautyOn}
-                    title={u.beautyOn ? "Tắt làm đẹp (so sánh trước/sau)" : "Bật làm đẹp"}
-                  >
-                    <Icon name="sparkle" size={14} />
-                    <span>{u.beautyOn ? "Đang bật" : "Đã tắt"}</span>
-                  </button>
-                </div>
-              </div>
-              <div className="bx-bt" role="tablist" aria-label="Làm đẹp" ref={btRef}>
-                {TABS.filter((x) => x[2] === bgroup).map(([k, t]) => {
-                  const on = k === u.key,
-                    has = u.B[k] > 0;
-                  return (
-                    <button
-                      key={k}
-                      type="button"
-                      role="tab"
-                      aria-selected={on}
-                      className={cls(on && "on", has && "has")}
-                      onClick={(e) => onTab(e, k)}
-                    >
-                      {t}
-                    </button>
-                  );
-                })}
-              </div>
-              {/* thẻ mẫu: "Không" tắt mục; bấm mẫu là bật ở mức vừa phải rồi chỉnh tiếp bằng thanh cường độ */}
-              {look && look.items ? (
-                <div className="bx-cards" role="listbox" aria-label="Mẫu" ref={cardsRef}>
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={!lv}
-                    className={cls("bx-card", !lv && "on")}
-                    onClick={() => eng.setLook(u.key, "none")}
-                  >
-                    <span className="bx-none" aria-hidden="true" />
-                    <small>{u.key === "tone" ? "Gốc" : "Không"}</small>
-                  </button>
-                  {look.items.map((it) => {
-                    const on = lv > 0 && u.look[u.key] === it[0];
-                    return (
-                      <button
-                        key={it[0]}
-                        type="button"
-                        role="option"
-                        aria-selected={on}
-                        className={cls("bx-card", on && "on")}
-                        onClick={() => eng.setLook(u.key, it[0])}
-                      >
-                        <img src={thumb(u.key, it)} alt="" draggable="false" />
-                        <small>{it[1]}</small>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : null}
-              <div className="bx-bs">
-                <input
-                  type="range"
-                  min="0"
-                  max="100"
-                  step="1"
-                  value={lv}
-                  aria-label="Cường độ"
-                  ref={brRef}
-                  onChange={(e) => eng.setLevel(+e.target.value)}
-                />
-                <output>{lv}</output>
-                <button
-                  type="button"
-                  className="bx-rs"
-                  aria-label="Đặt lại làm đẹp"
-                  title="Đặt lại"
-                  onClick={eng.resetBeauty}
-                >
-                  <Icon name="undo" size={15} />
-                </button>
-              </div>
-              {u.key === "tone" ? (
-                <div className="bx-bs bx-temp">
-                  <small>Lạnh</small>
-                  <input
-                    type="range"
-                    min="-100"
-                    max="100"
-                    step="1"
-                    value={u.look.temp}
-                    aria-label="Tông da lạnh hay ấm"
-                    onChange={(e) => eng.setTemp(+e.target.value)}
-                  />
-                  <small>Ấm</small>
-                </div>
-              ) : null}
-              <div
-                className="bx-bn"
-                role="status"
-                style={u.note ? { display: "block" } : undefined}
-              >
-                {u.note}
-              </div>
-            </div>
-            <div
-              className="bx-zoom"
-              role="group"
-              aria-label="Thu phóng và cắt ảnh"
-              hidden={panel !== "zoom"}
-            >
-              <button type="button" aria-label="Thu nhỏ" onClick={eng.zoomOut}>
-                −
-              </button>
-              <input
-                type="range"
-                min={u.zMin}
-                max="4"
-                step="0.01"
-                value={u.z}
-                aria-label="Thu phóng ảnh"
-                onChange={(e) => eng.zoomTo(parseFloat(e.target.value))}
-              />
-              <button type="button" aria-label="Phóng to" onClick={eng.zoomIn}>
-                +
-              </button>
-              <button
-                type="button"
-                className={cls("bx-reset bx-wide", u.wide && "on")}
-                aria-pressed={String(u.wide)}
-                aria-label="Góc rộng: thấy cả khung hình"
-                onClick={eng.toggleWide}
-              >
-                Góc rộng
-              </button>
-              <button type="button" className="bx-reset" onClick={eng.zoomReset}>
-                Đặt lại
-              </button>
-            </div>
+            <FilterPanel
+              panel={panel}
+              filterTab={filterTab}
+              setFilterTab={setFilterTab}
+              u={u}
+              eng={eng}
+              effectsList={effectsList}
+              dlProgress={dlProgress}
+              handleSelectEffect={handleSelectEffect}
+            />
+            <BeautyPanel
+              panel={panel}
+              u={u}
+              eng={eng}
+              bgroup={bgroup}
+              setBgroup={setBgroup}
+              look={look}
+              lv={lv}
+              onTab={onTab}
+              btRef={btRef}
+              cardsRef={cardsRef}
+              brRef={brRef}
+            />
+            <ZoomPanel panel={panel} u={u} eng={eng} />
           </div>
 
-          <div className="bx-mode" role="tablist" aria-label="Chế độ">
-            <button
-              type="button"
-              role="tab"
-              className={video ? undefined : "on"}
-              aria-selected={!video}
-              disabled={busy}
-              onClick={() => eng.setMode("photo")}
-            >
-              Ảnh
-            </button>
-            <button
-              type="button"
-              role="tab"
-              className={video ? "on" : undefined}
-              aria-selected={video}
-              disabled={busy}
-              onClick={() => eng.setMode("video")}
-            >
-              Video
-            </button>
-          </div>
-          <div className="bx-row">
-            <button
-              className="bx-gal"
-              type="button"
-              aria-label="Chọn ảnh từ thư viện"
-              title="Chọn ảnh từ máy"
-              disabled={u.rec}
-              onClick={eng.fileBtn}
-            >
-              <span>
-                <Icon name="image" size={22} />
-              </span>
-              <small>Thư viện</small>
-            </button>
-            <button
-              className={cls(
-                "bx-shut",
-                video && "vid",
-                u.rec && "recording",
-                u.cd > 0 && "counting",
-              )}
-              type="button"
-              onClick={eng.shutter}
-              aria-label={
-                u.cd > 0 ? "Huỷ hẹn giờ" : u.rec ? "Dừng quay" : video ? "Bắt đầu quay" : "Chụp"
-              }
-            >
-              <i />
-            </button>
-            <button
-              className={cls(
-                "bx-fx-btn",
-                (effectActive || filterActive) && "active",
-                (panel === "filter" || panel === "effect") && "open",
-              )}
-              type="button"
-              aria-label="Hiệu ứng AR & Filter"
-              title="Hiệu ứng"
-              disabled={u.rec}
-              onClick={() => openFilterPanel("ar")}
-            >
-              <span className="bx-fx-thumb">
-                {u.effect === "saigontrade" ? (
-                  <span className="bx-fx-badge sgt">SGT</span>
-                ) : u.effect === "natural" ? (
-                  <span className="bx-fx-badge natural">
-                    <Icon name="leaf" size={18} />
-                  </span>
-                ) : u.effect === "beauty" ? (
-                  <span className="bx-fx-badge beauty">
-                    <Icon name="sparkle" size={20} />
-                  </span>
-                ) : curEffect && curEffect.isCustom ? (
-                  <span className="bx-fx-badge custom">{curEffect.icon || "✨"}</span>
-                ) : (
-                  <Icon name="sparkle" size={22} />
-                )}
-              </span>
-              <small>Hiệu ứng</small>
-            </button>
-          </div>
           <div className="bx-priv">
             <Icon name="lock" size={11} />
             Ảnh chỉ bạn xem được, trừ khi bạn chia sẻ vào album
           </div>
         </div>
+
+        <BoothToolbar
+          u={u}
+          eng={eng}
+          panel={panel}
+          setPanel={setPanel}
+          openFilterPanel={openFilterPanel}
+          beautyActive={beautyActive}
+          filterActive={filterActive}
+          effectActive={effectActive}
+          curEffect={curEffect}
+          more={more}
+          setMore={setMore}
+          busy={busy}
+          video={video}
+        />
       </div>
 
       <div className={cls("bx-light", u.light && "on")} aria-hidden="true" />
       <div className="bx-flash" ref={flashRef} />
 
-      <div className={cls("bx-res", u.res && "on")}>
-        {resVideo ? (
-          u.res ? (
-            <video
-              key={u.resUrl}
-              src={u.resUrl || undefined}
-              controls
-              autoPlay
-              playsInline
-              loop
-              aria-label="Video vừa quay"
-            />
-          ) : null
-        ) : (
-          <img alt="Ảnh vừa chụp" src={u.resUrl || undefined} />
-        )}
-        <div className="acts">
-          {isShared ? (
-            <>
-              <a className="btn btn-primary" href={"/su-kien/" + shared.event}>
-                <Icon name="check" size={17} />
-                Đã chia sẻ · Xem album
-              </a>
-              <button
-                className="btn btn-primary btn-shine"
-                type="button"
-                style={{ background: "linear-gradient(135deg, #b81e20, #e0245e)" }}
-                onClick={() => {
-                  if (shared.photo?.src) {
-                    onPostReel?.({ ...shared.photo, eventId: shared.event });
-                  } else {
-                    say("Chưa có link ảnh đã lưu để đăng Reel.");
-                  }
-                }}
-              >
-                <Icon name="reel" size={17} />
-                Đăng lên Reel
-              </button>
-            </>
-          ) : (
-            <button className="btn btn-primary" type="button" onClick={() => setSheet(true)}>
-              <Icon name="folder" size={17} />
-              Chia sẻ vào album
-            </button>
-          )}
-          <button className="btn btn-light" type="button" onClick={eng.save}>
-            <Icon name="download" size={17} />
-            {resVideo ? "Lưu video" : "Lưu ảnh"}
-          </button>
-          <button className="btn btn-light" type="button" onClick={eng.share}>
-            <Icon name="share" size={17} />
-            Chia sẻ
-          </button>
-          <button className="btn btn-ghost-light" type="button" onClick={eng.again}>
-            <Icon name={resVideo ? "video" : "camera"} size={17} />
-            {resVideo ? "Quay lại" : "Chụp lại"}
-          </button>
-        </div>
-      </div>
+      <ResultPreview
+        u={u}
+        resVideo={resVideo}
+        shared={shared}
+        isShared={isShared}
+        setSheet={setSheet}
+        say={say}
+        eng={eng}
+        onPostReel={onPostReel}
+      />
 
       <input type="file" accept="image/*" hidden ref={pickRef} onChange={eng.onPick} />
       {/* bảng Chia sẻ vào album: cố định giữa màn hình trên lớp nền mờ; bấm ra ngoài (hoặc Esc) để đóng */}
